@@ -5,27 +5,35 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val Obsidian = Color(0xFF07080D)
-val Slate = Color(0xFF12151F)
-val SlateRaised = Color(0xFF1A1E2B)
-val PlasmaViolet = Color(0xFFB56BFF)
-val PlasmaCyan = Color(0xFF3EE0FF)
-val Ink = Color(0xFFECEAF6)
-val Muted = Color(0xFF9B96B0)
+val DeepNavy = Color(0xFF04101F)
+val Navy = Color(0xFF0A1C33)
+val NavyRaised = Color(0xFF123056)
+val PlasmaBlue = Color(0xFF2F7BFF)
+val IceBlue = Color(0xFF7EC8FF)
+val Ink = Color(0xFFE8F2FF)
+val Muted = Color(0xFF8EADC9)
 val Danger = Color(0xFFFF6B8A)
+val GridLine = Color(0x332F7BFF)
+
+// Kept so older panel files still compile against the blue palette.
+val Obsidian = DeepNavy
+val Slate = Navy
+val SlateRaised = NavyRaised
+val PlasmaViolet = PlasmaBlue
+val PlasmaCyan = IceBlue
 
 private val PlasmaColors = darkColorScheme(
-    primary = PlasmaViolet,
+    primary = PlasmaBlue,
     onPrimary = Color.White,
-    secondary = PlasmaCyan,
-    onSecondary = Obsidian,
-    background = Obsidian,
+    secondary = IceBlue,
+    onSecondary = DeepNavy,
+    background = DeepNavy,
     onBackground = Ink,
-    surface = Slate,
+    surface = Navy,
     onSurface = Ink,
-    surfaceVariant = SlateRaised,
+    surfaceVariant = NavyRaised,
     onSurfaceVariant = Muted,
-    outline = Color(0xFF2C2740),
+    outline = Color(0xFF1E4A7A),
     error = Danger,
 )
 

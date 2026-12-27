@@ -35,3 +35,5 @@ data class DownloadItem(
 enum class LibraryPane { Bookmarks, History, Downloads }
 
 enum class SidePanel { None, Engine, Settings }
+
+enum class CanvasMode { Focus, Overview }

@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         fullscreenContainer = FrameLayout(this).apply {
             visibility = View.GONE
-            setBackgroundColor(0xFF07080D.toInt())
+            setBackgroundColor(0xFF04101F.toInt())
         }
         intent?.dataString?.let { incoming ->
             if (incoming.startsWith("http")) {
@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
                 KeyEvent.KEYCODE_L -> {
+                    viewModel.setAddressOpen(true)
                     addressFocusRequester.requestFocus()
                     return true
                 }

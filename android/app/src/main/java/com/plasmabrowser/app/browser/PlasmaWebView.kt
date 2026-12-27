@@ -125,6 +125,14 @@ class PlasmaWebView(
         webView.settings.saveFormData = !isPrivate
     }
 
+    fun setInteractive(enabled: Boolean) {
+        webView.isEnabled = enabled
+        webView.isClickable = enabled
+        webView.isFocusable = enabled
+        webView.isFocusableInTouchMode = enabled
+        isClickable = enabled
+    }
+
     fun load(url: String) {
         if (UrlResolver.isHome(url)) {
             webView.loadDataWithBaseURL("https://plasma.browser/home", HomePage.html, "text/html", "utf-8", UrlResolver.HOME_URL)

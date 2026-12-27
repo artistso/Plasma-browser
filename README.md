@@ -19,8 +19,8 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **ABI:** `arm64-v8a`
 - **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
 - **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
-- **UI:** dark plasma theme, desktop-style tab strip, address/search bar, HTTPS badge, desktop-site toggle, bookmarks, history, downloads, private tabs
-- **Engine bridge:** side panel that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
+- **UI:** blue infinite canvas. Every tab is a window on that canvas. Pinch to zoom, drag empty space to pan, drag a window title to move it. Floating pucks replace the top tab strip and side toolbars so chrome stays clear of the notification shade.
+- **Engine bridge:** a floating card that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
 
 ### Build the APK
 
@@ -40,7 +40,9 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 2. On the tablet, open **Settings → Security and privacy → Install unknown apps** (wording varies by One UI version) and allow the file manager or browser you will use to install the APK.
 3. Open the APK and install **Plasma Browser**.
 4. Launch it in landscape or portrait. Split-screen and DeX are supported.
-5. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` focus the address bar, `Ctrl+R` reload.
+5. Pinch to zoom the canvas. Use the floating pucks for back, reload, address, overview, and tools.
+6. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address, `Ctrl+R` reload.
+7. GitHub Actions builds the debug APK on every push. Download `plasma-browser-debug` from the workflow run artifacts.
 
 The debug build is signed with the Android debug keystore. It is meant for sideloading and development, not Play Store distribution.
 
@@ -60,7 +62,7 @@ On the tablet:
 
 1. Run the engine on a computer the tablet can reach, or on the tablet itself if you later ship an on-device build.
 2. If the engine is on another machine, bind it to the LAN address and set a token. Do not expose the port to the internet.
-3. Open the **Plasma Engine** panel in the Android app.
+3. Open the tools puck, then **Plasma Engine**.
 4. Enter host, port, and optional bearer token, then **Save and test connection**.
 5. Use **Markdown**, **HTML**, **Extract**, or **Screenshot** against the current tab.
 

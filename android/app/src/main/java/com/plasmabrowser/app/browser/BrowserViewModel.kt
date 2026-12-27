@@ -8,6 +8,9 @@ import android.os.Environment
 import android.webkit.URLUtil
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.plasmabrowser.app.canvas.CameraState
+import com.plasmabrowser.app.canvas.CanvasMath
+import com.plasmabrowser.app.canvas.TabFrame
 import com.plasmabrowser.app.data.JsonStore
 import com.plasmabrowser.app.engine.EngineAction
 import com.plasmabrowser.app.engine.EngineResult
@@ -46,6 +49,12 @@ data class BrowserUiState(
     val extractSpec: String = """{"title":"h1"}""",
     val findVisible: Boolean = false,
     val statusMessage: String? = null,
+    val frames: List<TabFrame> = emptyList(),
+    val camera: CameraState = CameraState(),
+    val canvasMode: CanvasMode = CanvasMode.Focus,
+    val addressOpen: Boolean = false,
+    val viewportWidth: Float = 1280f,
+    val viewportHeight: Float = 800f,
 ) {
     val selectedTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == selectedTabId }
@@ -71,6 +80,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val downloads = store.loadDownloads()
         val engine = store.loadEngineSettings()
         val first = newTabModel(privateTab = false)
+        val firstFrame = CanvasMath.nextFrame(emptyList(), first.id)
         _uiState.value = BrowserUiState(
             tabs = listOf(first),
             selectedTabId = first.id,
@@ -79,6 +89,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             history = history,
             downloads = downloads,
             engineSettings = engine,
+            frames = listOf(firstFrame),
         )
         registry = PlasmaModuleRegistry(
             tabs = object : TabHost {
@@ -132,6 +143,73 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tab = _uiState.value.selectedTab ?: return
         val resolved = UrlResolver.resolve(_uiState.value.addressText)
         navigate(tab.id, resolved)
+        _uiState.update { it.copy(addressOpen = false) }
+    }
+
+    fun setAddressOpen(open: Boolean) {
+        _uiState.update { it.copy(addressOpen = open) }
+    }
+
+    fun setViewport(width: Float, height: Float) {
+        if (width <= 0f || height <= 0f) return
+        val current = _uiState.value
+        if (current.viewportWidth == width && current.viewportHeight == height) return
+        _uiState.update { it.copy(viewportWidth = width, viewportHeight = height) }
+        if (current.camera == CameraState() && current.frames.isNotEmpty()) {
+            focusSelected()
+        }
+    }
+
+    fun setCamera(camera: CameraState) {
+        _uiState.update { it.copy(camera = camera.clamped()) }
+    }
+
+    fun panCamera(screenDx: Float, screenDy: Float) {
+        _uiState.update { it.copy(camera = it.camera.panBy(screenDx, screenDy)) }
+    }
+
+    fun zoomCamera(screenX: Float, screenY: Float, factor: Float) {
+        _uiState.update { state ->
+            state.copy(camera = state.camera.zoomAround(screenX, screenY, state.camera.scale * factor))
+        }
+    }
+
+    fun moveTab(tabId: String, worldDx: Float, worldDy: Float) {
+        _uiState.update { state ->
+            state.copy(frames = state.frames.map { if (it.tabId == tabId) it.movedBy(worldDx, worldDy) else it })
+        }
+    }
+
+    fun showOverview() {
+        _uiState.update { state ->
+            state.copy(
+                canvasMode = CanvasMode.Overview,
+                camera = CanvasMath.fitAll(state.frames, state.viewportWidth, state.viewportHeight),
+            )
+        }
+    }
+
+    fun focusSelected() {
+        val state = _uiState.value
+        val frame = state.frames.firstOrNull { it.tabId == state.selectedTabId } ?: return
+        _uiState.update {
+            it.copy(
+                canvasMode = CanvasMode.Focus,
+                camera = CanvasMath.focusFrame(frame, state.viewportWidth, state.viewportHeight),
+            )
+        }
+    }
+
+    fun focusTab(tabId: String) {
+        selectTab(tabId)
+        val state = _uiState.value
+        val frame = state.frames.firstOrNull { it.tabId == tabId } ?: return
+        _uiState.update {
+            it.copy(
+                canvasMode = CanvasMode.Focus,
+                camera = CanvasMath.focusFrame(frame, state.viewportWidth, state.viewportHeight),
+            )
+        }
     }
 
     fun navigate(tabId: String, url: String) {
@@ -146,10 +224,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun openTab(url: String = UrlResolver.HOME_URL, privateTab: Boolean = false) {
         val tab = newTabModel(privateTab).copy(url = url)
         _uiState.update {
+            val frame = CanvasMath.nextFrame(it.frames, tab.id)
             it.copy(
                 tabs = it.tabs + tab,
                 selectedTabId = tab.id,
                 addressText = if (UrlResolver.isHome(url)) "" else url,
+                frames = it.frames + frame,
+                canvasMode = CanvasMode.Focus,
+                camera = CanvasMath.focusFrame(frame, it.viewportWidth, it.viewportHeight),
             )
         }
         registry.dispatchTabOpened(tab.snapshot())
@@ -161,6 +243,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val current = _uiState.value
         val closing = current.tabs.firstOrNull { it.id == tabId } ?: return
         val remaining = current.tabs.filterNot { it.id == tabId }
+        val createdFallback = remaining.isEmpty()
         val nextTabs = remaining.ifEmpty { listOf(newTabModel(privateTab = false)) }
         val nextSelected = when {
             current.selectedTabId != tabId -> current.selectedTabId
@@ -168,10 +251,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         val selected = nextTabs.first { it.id == nextSelected }
         _uiState.update {
+            val frames = if (createdFallback) {
+                listOf(CanvasMath.nextFrame(emptyList(), selected.id))
+            } else {
+                it.frames.filterNot { frame -> frame.tabId == tabId }
+            }
             it.copy(
                 tabs = nextTabs,
                 selectedTabId = nextSelected,
                 addressText = if (UrlResolver.isHome(selected.url)) "" else selected.url,
+                frames = frames,
             )
         }
         registry.dispatchTabClosed(closing.snapshot())
@@ -187,6 +276,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         registry.dispatchTabSelected(tab.snapshot())
+        if (_uiState.value.canvasMode == CanvasMode.Focus) {
+            focusSelected()
+        }
     }
 
     fun onPageStarted(tabId: String, url: String) {

@@ -8,24 +8,24 @@
         android:fillColor="#00000000"
         android:pathData="M54,18c19.882,0 36,16.118 36,36s-16.118,36 -36,36 -36,-16.118 -36,-36 16.118,-36 36,-36z"
         android:strokeWidth="3.2"
-        android:strokeColor="#FF3EE0FF" />
+        android:strokeColor="#FF7EC8FF" />
     <path
-        android:fillColor="#66B56BFF"
+        android:fillColor="#662F7BFF"
         android:pathData="M54,28c14.359,0 26,11.641 26,26s-11.641,26 -26,26 -26,-11.641 -26,-26 11.641,-26 26,-26z" />
     <path
-        android:fillColor="#FFB56BFF"
+        android:fillColor="#FF2F7BFF"
         android:pathData="M54,38c8.837,0 16,7.163 16,16s-7.163,16 -16,16 -16,-7.163 -16,-16 7.163,-16 16,-16z" />
     <path
-        android:fillColor="#FF3EE0FF"
+        android:fillColor="#FF7EC8FF"
         android:pathData="M54,46c4.418,0 8,3.582 8,8s-3.582,8 -8,8 -8,-3.582 -8,-8 3.582,-8 8,-8z" />
     <path
         android:fillColor="#00000000"
         android:pathData="M30,54c8,-16 40,-16 48,0"
         android:strokeWidth="2.4"
-        android:strokeColor="#FF3EE0FF" />
+        android:strokeColor="#FF7EC8FF" />
     <path
         android:fillColor="#00000000"
         android:pathData="M30,54c8,16 40,16 48,0"
         android:strokeWidth="2.4"
-        android:strokeColor="#FFB56BFF" />
+        android:strokeColor="#FF2F7BFF" />
 </vector>

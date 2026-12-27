@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +25,7 @@ fun SettingsPanel(
 ) {
     Column(
         modifier = Modifier
-            .width(360.dp)
+            .fillMaxWidth()
             .fillMaxHeight()
             .background(Slate)
             .padding(16.dp)
@@ -35,9 +34,9 @@ fun SettingsPanel(
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, color = PlasmaCyan)
         TextButton(onClick = onClose) { Text("Close") }
-        Text("Plasma Browser 0.1.0", style = MaterialTheme.typography.bodyLarge)
+        Text("Plasma Browser 0.2.0", style = MaterialTheme.typography.bodyLarge)
         Text(
-            "Tablet browser for Galaxy Tab S10+ and S12+. Keyboard shortcuts: Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address bar, Ctrl+R reload.",
+            "Infinite canvas browser for Galaxy Tab S10+ and S12+. Pinch to zoom, drag empty space to pan, and use the floating pucks. Keyboard: Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address, Ctrl+R reload.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text("Registered modules", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
