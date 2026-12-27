@@ -1,3 +1,85 @@
-# New repo
+# Plasma Browser
 
-This repo was created by a Cursor cloud agent.
+Plasma Browser is a tablet-first Android browser plus a rebranded import of the Blood Browser headless engine. It is the first foundation repository in a modular biological-architecture ecosystem that will grow into `bloodtype`, `DNA`, `RNA`, and a future `lung` repository.
+
+The installable deliverable is the Android APK. The engine tree is included so the tablet app can talk to a running `plasma-browser` HTTP/CDP server.
+
+## Repository layout
+
+| Path | Role |
+| --- | --- |
+| `engine/` | Blood Browser source imported from [context-dot-dev/blood-browser](https://github.com/context-dot-dev/blood-browser), with user-facing branding renamed to Plasma Browser. Blood workspace files (`workspace.blood`, `pkg/`, `.blood` sources) stay intact. Original `LICENSE`, `THIRD-PARTY.md`, and `UNICODE-LICENSE.txt` are preserved. |
+| `android/` | Kotlin + Jetpack Compose (Material 3) browser, `applicationId = com.plasmabrowser.app`. |
+| `docs/MODULES.md` | Plugin interfaces and reserved seams for `bloodtype`, `DNA`, `RNA`, and `lung`. |
+| `modules/` | Drop zone for those future repositories. |
+
+## Android app
+
+- **Targets:** Samsung Galaxy Tab S10+ and Galaxy Tab S12+
+- **ABI:** `arm64-v8a`
+- **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
+- **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
+- **UI:** dark plasma theme, desktop-style tab strip, address/search bar, HTTPS badge, desktop-site toggle, bookmarks, history, downloads, private tabs
+- **Engine bridge:** side panel that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
+
+### Build the APK
+
+JDK 17+ and Android SDK platform 35 are required.
+
+```sh
+cd android
+./gradlew assembleDebug
+./gradlew testDebugUnitTest
+```
+
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### Sideload on Galaxy Tab S10+ or S12+
+
+1. Copy `plasma-browser-debug.apk` to the tablet.
+2. On the tablet, open **Settings → Security and privacy → Install unknown apps** (wording varies by One UI version) and allow the file manager or browser you will use to install the APK.
+3. Open the APK and install **Plasma Browser**.
+4. Launch it in landscape or portrait. Split-screen and DeX are supported.
+5. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` focus the address bar, `Ctrl+R` reload.
+
+The debug build is signed with the Android debug keystore. It is meant for sideloading and development, not Play Store distribution.
+
+## Plasma Engine backend
+
+The imported engine is a headless browser written in Blood. Building it from source needs about 20 GB of memory and is optional for the APK. When you do run it:
+
+```sh
+cd engine
+./install.sh build
+plasma-browser serve
+```
+
+HTTP API default: `http://127.0.0.1:9222`. CDP: `plasma-browser serve --cdp`.
+
+On the tablet:
+
+1. Run the engine on a computer the tablet can reach, or on the tablet itself if you later ship an on-device build.
+2. If the engine is on another machine, bind it to the LAN address and set a token. Do not expose the port to the internet.
+3. Open the **Plasma Engine** panel in the Android app.
+4. Enter host, port, and optional bearer token, then **Save and test connection**.
+5. Use **Markdown**, **HTML**, **Extract**, or **Screenshot** against the current tab.
+
+Example HTTP call:
+
+```sh
+curl http://127.0.0.1:9222/v1/markdown \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com"}'
+```
+
+## Roadmap
+
+1. **Plasma Browser** (this repo) — tablet browser shell, engine import, module registry.
+2. **bloodtype** — identity and session typing across tabs and engine jobs.
+3. **DNA** — durable page memory and extract archives.
+4. **RNA** — transient page signals and live extract streams.
+5. **lung** — reserved. The product name is still unknown; the module seam id is already `lung`.
+
+## Attribution
+
+The `engine/` tree is derived from Blood Browser by Context.dev and Blood Browser contributors, MIT licensed. See `engine/LICENSE`, `engine/THIRD-PARTY.md`, and `engine/UNICODE-LICENSE.txt`.
