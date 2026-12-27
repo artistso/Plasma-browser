@@ -1,0 +1,45 @@
+{
+  "name": "@context-dot-dev/plasma-browser",
+  "version": "0.0.0",
+  "description": "A headless browser in one file, written from scratch in Blood: HTML, Markdown, screenshots, CDP, WebDriver and MCP",
+  "mcpName": "io.github.context-dot-dev/plasma-browser",
+  "license": "MIT",
+  "homepage": "https://bloodbrowser.context.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/context-dot-dev/plasma-browser.git",
+    "directory": "packaging/npm/plasma-browser"
+  },
+  "bugs": {
+    "url": "https://github.com/context-dot-dev/plasma-browser/issues"
+  },
+  "keywords": [
+    "browser",
+    "headless",
+    "scraping",
+    "mcp",
+    "cdp",
+    "webdriver",
+    "screenshot",
+    "puppeteer",
+    "playwright"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "plasma-browser": "launcher.cjs"
+  },
+  "files": [
+    "launcher.cjs",
+    "NOTICES.txt"
+  ],
+  "optionalDependencies": {
+    "@context-dot-dev/plasma-browser-darwin-arm64": "0.0.0",
+    "@context-dot-dev/plasma-browser-linux-arm64": "0.0.0",
+    "@context-dot-dev/plasma-browser-linux-x64": "0.0.0"
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plasma Browser</string>
+    <string name="search_hint">Search or enter address</string>
+    <string name="new_tab">New tab</string>
+    <string name="private_tab">Private tab</string>
+</resources>

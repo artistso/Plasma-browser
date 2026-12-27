@@ -1,0 +1,14 @@
+{
+  "cursor": "https://cursor.com/en/install-mcp?name=plasma-browser&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBjb250ZXh0LWRvdC1kZXYvYmxvb2QtYnJvd3NlciIsIm1jcCJdfQ%3D%3D",
+  "cursorDeepLink": "cursor://anysphere.cursor-deeplink/mcp/install?name=plasma-browser&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBjb250ZXh0LWRvdC1kZXYvYmxvb2QtYnJvd3NlciIsIm1jcCJdfQ%3D%3D",
+  "vscode": "https://insiders.vscode.dev/redirect/mcp/install?name=plasma-browser&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40context-dot-dev/plasma-browser%22%2C%22mcp%22%5D%7D",
+  "vscodeDeepLink": "vscode:mcp/install?%7B%22name%22%3A%22plasma-browser%22%2C%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40context-dot-dev/plasma-browser%22%2C%22mcp%22%5D%7D",
+  "config": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@context-dot-dev/plasma-browser",
+      "mcp"
+    ]
+  }
+}

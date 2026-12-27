@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "plasma-browser": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@context-dot-dev/plasma-browser",
+        "mcp"
+      ]
+    }
+  }
+}

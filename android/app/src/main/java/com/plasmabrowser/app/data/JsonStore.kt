@@ -1,0 +1,119 @@
+package com.plasmabrowser.app.data
+
+import android.content.Context
+import com.plasmabrowser.app.browser.Bookmark
+import com.plasmabrowser.app.browser.DownloadItem
+import com.plasmabrowser.app.browser.HistoryEntry
+import com.plasmabrowser.app.engine.EngineSettings
+import org.json.JSONArray
+import org.json.JSONObject
+
+class JsonStore(context: Context) {
+    private val prefs = context.getSharedPreferences("plasma_browser", Context.MODE_PRIVATE)
+
+    fun loadBookmarks(): List<Bookmark> = readArray(KEY_BOOKMARKS) { obj ->
+        Bookmark(
+            url = obj.optString("url"),
+            title = obj.optString("title"),
+            createdAt = obj.optLong("createdAt"),
+        )
+    }
+
+    fun saveBookmarks(items: List<Bookmark>) {
+        writeArray(KEY_BOOKMARKS, items) { item ->
+            JSONObject()
+                .put("url", item.url)
+                .put("title", item.title)
+                .put("createdAt", item.createdAt)
+        }
+    }
+
+    fun loadHistory(): List<HistoryEntry> = readArray(KEY_HISTORY) { obj ->
+        HistoryEntry(
+            url = obj.optString("url"),
+            title = obj.optString("title"),
+            visitedAt = obj.optLong("visitedAt"),
+        )
+    }
+
+    fun saveHistory(items: List<HistoryEntry>) {
+        writeArray(KEY_HISTORY, items.take(500)) { item ->
+            JSONObject()
+                .put("url", item.url)
+                .put("title", item.title)
+                .put("visitedAt", item.visitedAt)
+        }
+    }
+
+    fun loadDownloads(): List<DownloadItem> = readArray(KEY_DOWNLOADS) { obj ->
+        DownloadItem(
+            id = obj.optLong("id"),
+            fileName = obj.optString("fileName"),
+            url = obj.optString("url"),
+            status = obj.optString("status"),
+            createdAt = obj.optLong("createdAt"),
+        )
+    }
+
+    fun saveDownloads(items: List<DownloadItem>) {
+        writeArray(KEY_DOWNLOADS, items.take(200)) { item ->
+            JSONObject()
+                .put("id", item.id)
+                .put("fileName", item.fileName)
+                .put("url", item.url)
+                .put("status", item.status)
+                .put("createdAt", item.createdAt)
+        }
+    }
+
+    fun loadEngineSettings(): EngineSettings {
+        val raw = prefs.getString(KEY_ENGINE, null) ?: return EngineSettings()
+        return try {
+            val obj = JSONObject(raw)
+            EngineSettings(
+                host = obj.optString("host", "127.0.0.1"),
+                port = obj.optInt("port", 9222),
+                token = obj.optString("token", ""),
+                useHttps = obj.optBoolean("useHttps", false),
+            )
+        } catch (_: Exception) {
+            EngineSettings()
+        }
+    }
+
+    fun saveEngineSettings(settings: EngineSettings) {
+        val obj = JSONObject()
+            .put("host", settings.host)
+            .put("port", settings.port)
+            .put("token", settings.token)
+            .put("useHttps", settings.useHttps)
+        prefs.edit().putString(KEY_ENGINE, obj.toString()).apply()
+    }
+
+    private fun <T> readArray(key: String, map: (JSONObject) -> T): List<T> {
+        val raw = prefs.getString(key, "[]") ?: "[]"
+        return try {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    add(map(array.getJSONObject(i)))
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun <T> writeArray(key: String, items: List<T>, map: (T) -> JSONObject) {
+        val array = JSONArray()
+        items.forEach { array.put(map(it)) }
+        prefs.edit().putString(key, array.toString()).apply()
+    }
+
+    companion object {
+        private const val KEY_BOOKMARKS = "bookmarks"
+        private const val KEY_HISTORY = "history"
+        private const val KEY_DOWNLOADS = "downloads"
+        private const val KEY_ENGINE = "engine"
+    }
+}
