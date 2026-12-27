@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         fullscreenContainer = FrameLayout(this).apply {
             visibility = View.GONE
-            setBackgroundColor(0xFF04101F.toInt())
+            setBackgroundColor(0xFF050B14.toInt())
         }
         intent?.dataString?.let { incoming ->
             if (incoming.startsWith("http")) {
@@ -88,5 +88,10 @@ class MainActivity : ComponentActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onStop() {
+        viewModel.persistWorkspace()
+        super.onStop()
     }
 }

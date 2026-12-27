@@ -1,5 +1,6 @@
 package com.plasmabrowser.app.ui
 
+import android.app.Activity
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
@@ -7,11 +8,11 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,15 +23,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,16 +46,22 @@ import com.plasmabrowser.app.browser.LibraryPane
 import com.plasmabrowser.app.browser.PlasmaWebView
 import com.plasmabrowser.app.browser.SidePanel
 import com.plasmabrowser.app.browser.UrlResolver
+import com.plasmabrowser.app.google.GoogleHub
 import com.plasmabrowser.app.ui.components.CanvasPucks
 import com.plasmabrowser.app.ui.components.EnginePanel
+import com.plasmabrowser.app.ui.components.FontPanel
+import com.plasmabrowser.app.ui.components.ForgePanel
+import com.plasmabrowser.app.ui.components.GooglePanel
 import com.plasmabrowser.app.ui.components.LibraryDrawer
+import com.plasmabrowser.app.ui.components.ReadAloudPanel
 import com.plasmabrowser.app.ui.components.SettingsPanel
-import com.plasmabrowser.app.ui.theme.DeepNavy
+import com.plasmabrowser.app.ui.components.StudioPanel
+import com.plasmabrowser.app.ui.theme.Cytoplasm
 import com.plasmabrowser.app.ui.theme.Navy
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun BrowserScreen(
     viewModel: BrowserViewModel,
@@ -140,9 +151,14 @@ fun BrowserScreen(
                         false
                     }
                 }
+
+                override fun onLongPressHit(tabId: String, type: Int, extra: String?) {
+                    viewModel.onLongPressHit(tabId, type, extra)
+                }
             }).also { created ->
                 created.applyPrivate(tab.isPrivate)
                 created.applyDesktopSite(tab.desktopSite, defaultUa)
+                created.applyTypography(state.fontFace, state.fontZoom)
                 created.load(tab.url)
             }
         }
@@ -155,8 +171,13 @@ fun BrowserScreen(
                 val holder = holderFor(tab)
                 holder.applyPrivate(tab.isPrivate)
                 holder.applyDesktopSite(tab.desktopSite, defaultUa)
+                holder.applyTypography(viewModel.uiState.value.fontFace, viewModel.uiState.value.fontZoom)
                 holder.load(url)
             }
+        }
+        viewModel.loadHtmlHandler = { tabId, html, base ->
+            val tab = viewModel.uiState.value.tabs.firstOrNull { it.id == tabId }
+            if (tab != null) holderFor(tab).loadHtml(html, base)
         }
         viewModel.evaluateJs = { tabId, script, callback ->
             webViews[tabId]?.webView?.evaluateJavascript(script, callback) ?: callback(null)
@@ -173,10 +194,29 @@ fun BrowserScreen(
                 }
             }
         }
+        viewModel.pageTextProvider = { tabId ->
+            suspendCancellableCoroutine { cont ->
+                val holder = webViews[tabId]
+                if (holder == null) {
+                    cont.resume(null)
+                } else {
+                    holder.captureText { text ->
+                        if (cont.isActive) cont.resume(text)
+                    }
+                }
+            }
+        }
+        viewModel.snapshotProvider = { tabId -> webViews[tabId]?.captureSnapshot() }
+        viewModel.highlightSentence = { tabId, sentence -> webViews[tabId]?.highlightSentence(sentence) }
         onDispose {
             viewModel.loadUrlHandler = null
+            viewModel.loadHtmlHandler = null
             viewModel.evaluateJs = null
             viewModel.pageHtmlProvider = null
+            viewModel.pageTextProvider = null
+            viewModel.snapshotProvider = null
+            viewModel.highlightSentence = null
+            viewModel.persistWorkspace()
         }
     }
 
@@ -188,6 +228,10 @@ fun BrowserScreen(
         state.tabs.forEach { holderFor(it) }
     }
 
+    LaunchedEffect(state.fontFace, state.fontZoom, state.tabs.map { it.id }) {
+        webViews.values.forEach { it.applyTypography(state.fontFace, state.fontZoom) }
+    }
+
     LaunchedEffect(state.addressOpen) {
         if (state.addressOpen) {
             addressFocusRequester.requestFocus()
@@ -195,10 +239,24 @@ fun BrowserScreen(
     }
 
     val selected = state.selectedTab
+    val dropTarget = remember {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                val clip = event.toAndroidDragEvent().clipData ?: return false
+                val text = clip.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                viewModel.dropExternal(text)
+                return text.isNotBlank()
+            }
+        }
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepNavy),
+            .background(Cytoplasm)
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { true },
+                target = dropTarget,
+            ),
     ) {
         LaunchedEffect(maxWidth, maxHeight) {
             viewModel.setViewport(maxWidth.value, maxHeight.value)
@@ -209,6 +267,19 @@ fun BrowserScreen(
             selectedTabId = state.selectedTabId,
             camera = state.camera,
             canvasMode = state.canvasMode,
+            edges = state.edges,
+            stickies = state.stickies,
+            strokes = state.strokes,
+            snapshots = state.snapshots,
+            studioActive = state.studioActive,
+            fingerDraw = state.fingerDraw,
+            annotateCells = state.annotateCells,
+            studioBrush = state.studioBrush,
+            brushColor = Color(state.brushColor),
+            brushSize = state.brushSize,
+            connectingFromId = state.connectingFromId,
+            viewportWidth = state.viewportWidth,
+            viewportHeight = state.viewportHeight,
             holderFor = { tab ->
                 val holder = holderFor(tab)
                 (holder.parent as? ViewGroup)?.removeView(holder)
@@ -219,8 +290,17 @@ fun BrowserScreen(
             onCloseTab = viewModel::closeTab,
             onMoveTab = viewModel::moveTab,
             onResizeTab = viewModel::resizeTab,
+            onToggleMembrane = viewModel::toggleMembrane,
+            onCycleCategory = viewModel::cycleCategory,
+            onBeginConnect = viewModel::beginConnect,
+            onCompleteConnect = viewModel::completeConnect,
             onPan = viewModel::panCamera,
             onZoom = viewModel::zoomCamera,
+            onGestureSettled = viewModel::onGestureSettled,
+            onStroke = viewModel::addStroke,
+            onEraseAt = viewModel::eraseAt,
+            onUndo = viewModel::undoStroke,
+            onRedo = viewModel::redoStroke,
         )
         CanvasPucks(
             tab = selected,
@@ -230,6 +310,15 @@ fun BrowserScreen(
             addressText = state.addressText,
             bookmarked = viewModel.isBookmarked(),
             toolsOpen = toolsOpen,
+            studioActive = state.studioActive,
+            fingerDraw = state.fingerDraw,
+            fontZoom = state.fontZoom,
+            customPucks = state.customPucks,
+            frames = state.frames,
+            tabs = state.tabs,
+            camera = state.camera,
+            viewportWidth = state.viewportWidth,
+            viewportHeight = state.viewportHeight,
             focusRequester = addressFocusRequester,
             onAddressChange = viewModel::onAddressChange,
             onSubmitAddress = viewModel::submitAddress,
@@ -252,43 +341,91 @@ fun BrowserScreen(
             onOpenDownloads = { viewModel.openLibrary(LibraryPane.Downloads) },
             onOpenEngine = { viewModel.openSidePanel(SidePanel.Engine) },
             onOpenSettings = { viewModel.openSidePanel(SidePanel.Settings) },
+            onOpenStudio = {
+                viewModel.setStudioActive(true)
+                viewModel.openSidePanel(SidePanel.Studio)
+            },
+            onOpenFont = { viewModel.openSidePanel(SidePanel.Font) },
+            onOpenReadAloud = { viewModel.openSidePanel(SidePanel.ReadAloud) },
+            onOpenGoogle = { viewModel.openSidePanel(SidePanel.Google) },
+            onOpenForge = { viewModel.openSidePanel(SidePanel.Forge) },
+            onToggleFingerDraw = viewModel::toggleFingerDraw,
+            onCycleCategory = { selected?.id?.let(viewModel::cycleCategory) },
+            onRunCustomPuck = { viewModel.runCustomPuck(it) },
+            onTeleport = viewModel::teleportTo,
+            onFontNudge = viewModel::nudgeFontZoom,
         )
-        when (state.sidePanel) {
-            SidePanel.Engine -> Box(
+        if (state.sidePanel != SidePanel.None) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(percent = 18))
                     .background(Navy),
             ) {
-                EnginePanel(
-                    settings = state.engineSettings,
-                    extractSpec = state.extractSpec,
-                    busy = state.engineBusy,
-                    result = state.engineResult,
-                    onSettingsChange = viewModel::updateEngineSettings,
-                    onExtractSpecChange = viewModel::updateExtractSpec,
-                    onRun = viewModel::runEngine,
-                    onClose = viewModel::closeSidePanel,
-                )
+                when (state.sidePanel) {
+                    SidePanel.Engine -> EnginePanel(
+                        settings = state.engineSettings,
+                        extractSpec = state.extractSpec,
+                        busy = state.engineBusy,
+                        result = state.engineResult,
+                        onSettingsChange = viewModel::updateEngineSettings,
+                        onExtractSpecChange = viewModel::updateExtractSpec,
+                        onRun = viewModel::runEngine,
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.Settings -> SettingsPanel(
+                        modules = viewModel.registry.modules(),
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.Studio -> StudioPanel(
+                        brush = state.studioBrush,
+                        brushSize = state.brushSize,
+                        fingerDraw = state.fingerDraw,
+                        annotateCells = state.annotateCells,
+                        onBrush = viewModel::setBrush,
+                        onColor = viewModel::setBrushColor,
+                        onSize = viewModel::setBrushSize,
+                        onToggleFingerDraw = viewModel::toggleFingerDraw,
+                        onToggleAnnotate = viewModel::toggleAnnotateCells,
+                        onUndo = viewModel::undoStroke,
+                        onRedo = viewModel::redoStroke,
+                        onClose = {
+                            viewModel.setStudioActive(false)
+                            viewModel.closeSidePanel()
+                        },
+                    )
+                    SidePanel.Font -> FontPanel(
+                        face = state.fontFace,
+                        zoom = state.fontZoom,
+                        onFace = viewModel::setFontFace,
+                        onZoom = viewModel::setFontZoom,
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.ReadAloud -> ReadAloudPanel(
+                        speaking = state.speakingTabId != null,
+                        onStart = { viewModel.startReadAloud() },
+                        onStop = viewModel::stopReadAloud,
+                        onSpeed = viewModel::setSpeechSpeed,
+                        onPitch = viewModel::setSpeechPitch,
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.Google -> GooglePanel(
+                        status = state.googleStatus,
+                        onOpenService = viewModel::openGoogleService,
+                        onSignIn = { (context as? Activity)?.let(viewModel::googleSignIn) },
+                        onAuthTab = { GoogleHub.openAuthTab(context, "https://accounts.google.com") },
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.Forge -> ForgePanel(
+                        onSave = viewModel::saveCustomPuck,
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.None -> Unit
+                }
             }
-            SidePanel.Settings -> Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(24.dp)
-                    .widthIn(max = 420.dp)
-                    .fillMaxHeight(0.72f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Navy),
-            ) {
-                SettingsPanel(
-                    modules = viewModel.registry.modules(),
-                    onClose = viewModel::closeSidePanel,
-                )
-            }
-            SidePanel.None -> Unit
         }
     }
 

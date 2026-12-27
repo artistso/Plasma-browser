@@ -3,6 +3,7 @@ package com.plasmabrowser.app.browser
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Message
 import android.view.MotionEvent
 import android.view.View
@@ -14,6 +15,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 class PlasmaWebView(
     context: Context,
@@ -30,10 +34,13 @@ class PlasmaWebView(
         fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideCustomView()
         fun onCreateWindow(resultMsg: Message?): Boolean
+        fun onLongPressHit(tabId: String, type: Int, extra: String?)
     }
 
     val webView: WebView = WebView(context)
     private var customView: View? = null
+    private var fontCss: String = FontFace.SANS.css
+    private var textZoomPercent: Int = 100
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -46,6 +53,7 @@ class PlasmaWebView(
     private fun configure(view: WebView) {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+        CookieManager.getInstance().flush()
         view.setLayerType(LAYER_TYPE_HARDWARE, null)
         view.settings.apply {
             javaScriptEnabled = true
@@ -64,11 +72,19 @@ class PlasmaWebView(
             allowFileAccess = false
             allowContentAccess = true
             userAgentString = UserAgents.mobile(userAgentString)
+            textZoom = textZoomPercent
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(
+                view.settings,
+                WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP,
+            )
+        }
+        installFontScript(view)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
-                return !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("plasma://") || url.startsWith("about:"))
+                return !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("plasma://") || url.startsWith("about:") || url.startsWith("data:"))
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -76,6 +92,7 @@ class PlasmaWebView(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                applyLiveFont(view)
                 callbacks.onPageFinished(
                     tabId,
                     url,
@@ -115,6 +132,11 @@ class PlasmaWebView(
         view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             callbacks.onDownload(url, userAgent, contentDisposition, mimeType)
         }
+        view.setOnLongClickListener {
+            val hit = view.hitTestResult
+            callbacks.onLongPressHit(tabId, hit.type, hit.extra)
+            false
+        }
     }
 
     fun applyDesktopSite(enabled: Boolean, defaultUa: String) {
@@ -124,6 +146,14 @@ class PlasmaWebView(
     fun applyPrivate(isPrivate: Boolean) {
         webView.settings.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         webView.settings.saveFormData = !isPrivate
+    }
+
+    fun applyTypography(font: FontFace, zoomPercent: Int) {
+        fontCss = font.css
+        textZoomPercent = zoomPercent.coerceIn(50, 300)
+        webView.settings.textZoom = textZoomPercent
+        installFontScript(webView)
+        applyLiveFont(webView)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -150,6 +180,10 @@ class PlasmaWebView(
         }
     }
 
+    fun loadHtml(html: String, baseUrl: String = "https://plasma.browser/engine") {
+        webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
+    }
+
     fun captureHtml(callback: (String?) -> Unit) {
         webView.evaluateJavascript(
             "(function(){return document.documentElement ? document.documentElement.outerHTML : '';})();",
@@ -158,11 +192,95 @@ class PlasmaWebView(
         }
     }
 
+    fun captureText(callback: (String?) -> Unit) {
+        webView.evaluateJavascript(
+            "(function(){return document.body ? document.body.innerText : '';})();",
+        ) { value ->
+            callback(unescapeJs(value))
+        }
+    }
+
+    fun captureSnapshot(): Bitmap? {
+        val width = webView.width
+        val height = webView.height
+        if (width <= 0 || height <= 0) return null
+        return try {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            webView.draw(canvas)
+            bitmap
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun highlightSentence(sentence: String) {
+        val escaped = sentence.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
+        webView.evaluateJavascript(
+            """
+            (function(){
+              var mark = document.getElementById('plasma-tts-mark');
+              if (mark) { var p = mark.parentNode; p.replaceChild(document.createTextNode(mark.textContent), mark); p.normalize(); }
+              var needle = '$escaped';
+              if (!needle) return;
+              var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              var node;
+              while ((node = walker.nextNode())) {
+                var idx = node.nodeValue.indexOf(needle);
+                if (idx >= 0) {
+                  var range = document.createRange();
+                  range.setStart(node, idx);
+                  range.setEnd(node, idx + needle.length);
+                  var span = document.createElement('mark');
+                  span.id = 'plasma-tts-mark';
+                  span.style.background = '#FF2A85';
+                  span.style.color = '#050B14';
+                  range.surroundContents(span);
+                  span.scrollIntoView({block:'center', behavior:'smooth'});
+                  break;
+                }
+              }
+            })();
+            """.trimIndent(),
+            null,
+        )
+    }
+
     fun destroyWebView() {
         webView.stopLoading()
         webView.loadUrl("about:blank")
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
+    }
+
+    private fun installFontScript(view: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val script = fontInjectionScript(fontCss)
+        try {
+            WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
+        } catch (_: Exception) {
+            // Older WebView builds reject wildcard origin rules.
+        }
+    }
+
+    private fun applyLiveFont(view: WebView) {
+        view.evaluateJavascript(fontInjectionScript(fontCss), null)
+    }
+
+    private fun fontInjectionScript(cssFamily: String): String {
+        val family = cssFamily.replace("'", "\\'")
+        return """
+            (function(){
+              var id = 'plasma-font-style';
+              var style = document.getElementById(id);
+              if (!style) {
+                style = document.createElement('style');
+                style.id = id;
+                (document.documentElement || document.head).appendChild(style);
+              }
+              style.textContent = 'html,body,button,input,textarea,select{font-family:$family !important;}';
+            })();
+        """.trimIndent()
     }
 
     private fun unescapeJs(value: String?): String? {

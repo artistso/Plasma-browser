@@ -34,9 +34,9 @@ fun SettingsPanel(
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, color = PlasmaCyan)
         TextButton(onClick = onClose) { Text("Close") }
-        Text("Plasma Browser 0.3.0", style = MaterialTheme.typography.bodyLarge)
+        Text("Plasma Browser 0.4.0", style = MaterialTheme.typography.bodyLarge)
         Text(
-            "Infinite canvas browser for Galaxy Tab S10+ and S12+. Pinch to zoom, drag empty space to pan, and use the floating pucks. Keyboard: Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address, Ctrl+R reload.",
+            "Cytoplasm canvas for Galaxy Tab S10+ and S12+. Every page is a Cell. Pinch to zoom, drag empty space to pan, double-tap a rim to morph circle and pod, and long-press a rim to recolor. Keyboard: Ctrl+T new Cell, Ctrl+W dissolve Cell, Ctrl+L address, Ctrl+R reload.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text("Registered modules", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())

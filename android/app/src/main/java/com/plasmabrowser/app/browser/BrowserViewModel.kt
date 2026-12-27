@@ -3,11 +3,15 @@ package com.plasmabrowser.app.browser
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.webkit.URLUtil
+import android.webkit.WebView
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.plasmabrowser.app.audio.ReadAloudController
 import com.plasmabrowser.app.canvas.CameraState
 import com.plasmabrowser.app.canvas.CanvasMath
 import com.plasmabrowser.app.canvas.TabFrame
@@ -16,6 +20,7 @@ import com.plasmabrowser.app.engine.EngineAction
 import com.plasmabrowser.app.engine.EngineResult
 import com.plasmabrowser.app.engine.EngineSettings
 import com.plasmabrowser.app.engine.PlasmaEngineClient
+import com.plasmabrowser.app.google.GoogleHub
 import com.plasmabrowser.app.modules.AutomationHost
 import com.plasmabrowser.app.modules.AutomationRequest
 import com.plasmabrowser.app.modules.NetworkEvent
@@ -33,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.math.hypot
 
 data class BrowserUiState(
     val tabs: List<BrowserTab> = emptyList(),
@@ -55,6 +61,23 @@ data class BrowserUiState(
     val addressOpen: Boolean = false,
     val viewportWidth: Float = 1280f,
     val viewportHeight: Float = 800f,
+    val edges: List<SynapseEdge> = emptyList(),
+    val stickies: List<StickyNode> = emptyList(),
+    val strokes: List<WorldStroke> = emptyList(),
+    val customPucks: List<CustomPuck> = emptyList(),
+    val studioActive: Boolean = false,
+    val fingerDraw: Boolean = false,
+    val annotateCells: Boolean = false,
+    val studioBrush: StudioBrush = StudioBrush.PressurePen,
+    val brushColor: Long = 0xFF00F0FF,
+    val brushSize: Float = 8f,
+    val fontFace: FontFace = FontFace.SANS,
+    val fontZoom: Int = 100,
+    val connectingFromId: String? = null,
+    val speakingTabId: String? = null,
+    val readQueue: List<String> = emptyList(),
+    val snapshots: Map<String, Bitmap> = emptyMap(),
+    val googleStatus: String? = null,
 ) {
     val selectedTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == selectedTabId }
@@ -63,6 +86,9 @@ data class BrowserUiState(
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
     private val store = JsonStore(application)
     private val engineClient = PlasmaEngineClient { uiState.value.engineSettings }
+    private val readAloud = ReadAloudController(application)
+    private val undoStrokes = ArrayDeque<List<WorldStroke>>()
+    private val redoStrokes = ArrayDeque<List<WorldStroke>>()
 
     private val _uiState = MutableStateFlow(BrowserUiState())
     val uiState: StateFlow<BrowserUiState> = _uiState
@@ -71,25 +97,37 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         private set
 
     var pageHtmlProvider: (suspend (String) -> String?)? = null
+    var pageTextProvider: (suspend (String) -> String?)? = null
     var evaluateJs: ((String, String, (String?) -> Unit) -> Unit)? = null
     var loadUrlHandler: ((String, String) -> Unit)? = null
+    var loadHtmlHandler: ((String, String, String) -> Unit)? = null
+    var snapshotProvider: ((String) -> Bitmap?)? = null
+    var highlightSentence: ((String, String) -> Unit)? = null
 
     init {
         val bookmarks = store.loadBookmarks()
         val history = store.loadHistory()
         val downloads = store.loadDownloads()
         val engine = store.loadEngineSettings()
-        val first = newTabModel(privateTab = false)
-        val firstFrame = CanvasMath.nextFrame(emptyList(), first.id)
+        val workspace = store.loadWorkspace()
+        val pucks = store.loadCustomPucks()
+        val restored = restoreWorkspace(workspace)
+        val first = restored?.first ?: newTabModel(privateTab = false)
+        val firstFrame = restored?.frames ?: listOf(CanvasMath.nextFrame(emptyList(), first.id))
+        val tabs = restored?.tabs ?: listOf(first)
         _uiState.value = BrowserUiState(
-            tabs = listOf(first),
-            selectedTabId = first.id,
+            tabs = tabs,
+            selectedTabId = tabs.first().id,
             addressText = "",
             bookmarks = bookmarks,
             history = history,
             downloads = downloads,
             engineSettings = engine,
-            frames = listOf(firstFrame),
+            frames = firstFrame,
+            edges = workspace.edges,
+            stickies = workspace.stickies,
+            strokes = workspace.strokes,
+            customPucks = pucks.ifEmpty { workspace.pucks },
         )
         registry = PlasmaModuleRegistry(
             tabs = object : TabHost {
@@ -131,9 +169,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             },
         )
         registerBuiltinModules(registry)
-        registry.dispatchTabOpened(first.snapshot())
-        registry.dispatchTabSelected(first.snapshot())
+        tabs.forEach { registry.dispatchTabOpened(it.snapshot()) }
+        registry.dispatchTabSelected(tabs.first().snapshot())
+        readAloud.onSentence = { index ->
+            val tabId = _uiState.value.speakingTabId
+            val sentence = currentSentences.getOrNull(index)
+            if (tabId != null && sentence != null) {
+                highlightSentence?.invoke(tabId, sentence)
+            }
+        }
+        readAloud.onDone = { advanceReadQueue() }
     }
+
+    private var currentSentences: List<String> = emptyList()
 
     fun onAddressChange(value: String) {
         _uiState.update { it.copy(addressText = value) }
@@ -174,13 +222,29 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun moveTab(tabId: String, worldDx: Float, worldDy: Float) {
+    fun onGestureSettled() {
+        _uiState.value.tabs.forEach { tab ->
+            snapshotProvider?.invoke(tab.id)?.let { bitmap ->
+                _uiState.update { it.copy(snapshots = it.snapshots + (tab.id to bitmap)) }
+            }
+        }
+        persistWorkspace()
+    }
+
+    fun teleportTo(worldX: Double, worldY: Double) {
+        val state = _uiState.value
+        _uiState.update {
+            it.copy(camera = CanvasMath.teleport(worldX, worldY, state.viewportWidth, state.viewportHeight, state.camera.scale))
+        }
+    }
+
+    fun moveTab(tabId: String, worldDx: Double, worldDy: Double) {
         _uiState.update { state ->
             state.copy(frames = state.frames.map { if (it.tabId == tabId) it.movedBy(worldDx, worldDy) else it })
         }
     }
 
-    fun resizeTab(tabId: String, worldDw: Float, worldDh: Float) {
+    fun resizeTab(tabId: String, worldDw: Double, worldDh: Double) {
         _uiState.update { state ->
             state.copy(frames = state.frames.map { if (it.tabId == tabId) it.resizedBy(worldDw, worldDh) else it })
         }
@@ -219,7 +283,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun navigate(tabId: String, url: String) {
-        updateTab(tabId) { it.copy(url = url, isLoading = true, progress = 8) }
+        updateTab(tabId) {
+            it.copy(
+                url = url,
+                isLoading = true,
+                progress = 8,
+                category = CellCategory.fromUrl(url, it.speaking),
+            )
+        }
         if (tabId == _uiState.value.selectedTabId) {
             _uiState.update { it.copy(addressText = if (UrlResolver.isHome(url)) "" else url) }
         }
@@ -228,21 +299,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openTab(url: String = UrlResolver.HOME_URL, privateTab: Boolean = false) {
-        val tab = newTabModel(privateTab).copy(url = url)
-        _uiState.update {
-            val frame = CanvasMath.nextFrame(it.frames, tab.id)
-            it.copy(
-                tabs = it.tabs + tab,
-                selectedTabId = tab.id,
-                addressText = if (UrlResolver.isHome(url)) "" else url,
-                frames = it.frames + frame,
-                canvasMode = CanvasMode.Focus,
-                camera = CanvasMath.focusFrame(frame, it.viewportWidth, it.viewportHeight),
-            )
-        }
-        registry.dispatchTabOpened(tab.snapshot())
-        registry.dispatchTabSelected(tab.snapshot())
-        loadUrlHandler?.invoke(tab.id, url)
+        spawnCell(url, privateTab, parentId = null)
+    }
+
+    fun openChildCell(url: String, parentId: String) {
+        spawnCell(url, privateTab = false, parentId = parentId)
     }
 
     fun closeTab(tabId: String) {
@@ -267,10 +328,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 selectedTabId = nextSelected,
                 addressText = if (UrlResolver.isHome(selected.url)) "" else selected.url,
                 frames = frames,
+                edges = it.edges.filterNot { edge -> edge.fromId == tabId || edge.toId == tabId },
+                snapshots = it.snapshots - tabId,
             )
         }
         registry.dispatchTabClosed(closing.snapshot())
         registry.dispatchTabSelected(selected.snapshot())
+        persistWorkspace()
     }
 
     fun selectTab(tabId: String) {
@@ -287,8 +351,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun cycleCategory(tabId: String) {
+        updateTab(tabId) { it.copy(category = it.category.next()) }
+        persistWorkspace()
+    }
+
+    fun toggleMembrane(tabId: String) {
+        updateTab(tabId) { it.copy(circular = !it.circular) }
+    }
+
     fun onPageStarted(tabId: String, url: String) {
-        updateTab(tabId) { it.copy(url = url, isLoading = true, progress = 12) }
+        updateTab(tabId) {
+            it.copy(url = url, isLoading = true, progress = 12, category = CellCategory.fromUrl(url, it.speaking))
+        }
         if (tabId == _uiState.value.selectedTabId) {
             _uiState.update { it.copy(addressText = if (UrlResolver.isHome(url)) "" else url) }
         }
@@ -306,6 +381,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 progress = 100,
                 canGoBack = canGoBack,
                 canGoForward = canGoForward,
+                category = if (it.category == CellCategory.CUSTOM_STUDIO) it.category else CellCategory.fromUrl(url, it.speaking),
             )
         }
         val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
@@ -315,7 +391,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(history = history.take(500)) }
             store.saveHistory(_uiState.value.history)
         }
+        snapshotProvider?.invoke(tabId)?.let { bitmap ->
+            _uiState.update { it.copy(snapshots = it.snapshots + (tabId to bitmap)) }
+        }
+        pipeExtractDownstream(tabId)
         registry.dispatchPageFinished(PageContext(tabId, url, safeTitle, tab.isPrivate))
+        persistWorkspace()
     }
 
     fun onProgress(tabId: String, progress: Int) {
@@ -391,6 +472,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             _uiState.update { it.copy(engineBusy = false, engineResult = result) }
+            if (result.ok && action != EngineAction.Health) {
+                spawnEngineCell(tab.id, result)
+            }
         }
     }
 
@@ -421,6 +505,353 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(statusMessage = null) }
     }
 
+    fun setStudioActive(active: Boolean) {
+        _uiState.update { it.copy(studioActive = active, canvasMode = if (active) CanvasMode.Overview else it.canvasMode) }
+    }
+
+    fun toggleFingerDraw() {
+        _uiState.update { it.copy(fingerDraw = !it.fingerDraw, studioActive = true) }
+    }
+
+    fun toggleAnnotateCells() {
+        _uiState.update { it.copy(annotateCells = !it.annotateCells, studioActive = true) }
+    }
+
+    fun setBrush(brush: StudioBrush) {
+        _uiState.update { it.copy(studioBrush = brush, studioActive = true) }
+    }
+
+    fun setBrushColor(color: Color) {
+        _uiState.update { it.copy(brushColor = color.value.toLong()) }
+    }
+
+    fun setBrushSize(size: Float) {
+        _uiState.update { it.copy(brushSize = size.coerceIn(2f, 48f)) }
+    }
+
+    fun addStroke(stroke: WorldStroke) {
+        undoStrokes.addLast(_uiState.value.strokes)
+        redoStrokes.clear()
+        _uiState.update { it.copy(strokes = it.strokes + stroke) }
+        persistWorkspace()
+    }
+
+    fun eraseAt(worldX: Double, worldY: Double) {
+        val radius = 28.0
+        val remaining = _uiState.value.strokes.filterNot { stroke ->
+            stroke.points.any { hypot(it.x - worldX, it.y - worldY) <= radius }
+        }
+        if (remaining.size != _uiState.value.strokes.size) {
+            undoStrokes.addLast(_uiState.value.strokes)
+            redoStrokes.clear()
+            _uiState.update { it.copy(strokes = remaining) }
+        }
+    }
+
+    fun undoStroke() {
+        val previous = undoStrokes.removeLastOrNull() ?: return
+        redoStrokes.addLast(_uiState.value.strokes)
+        _uiState.update { it.copy(strokes = previous) }
+        persistWorkspace()
+    }
+
+    fun redoStroke() {
+        val next = redoStrokes.removeLastOrNull() ?: return
+        undoStrokes.addLast(_uiState.value.strokes)
+        _uiState.update { it.copy(strokes = next) }
+        persistWorkspace()
+    }
+
+    fun beginConnect(fromId: String) {
+        _uiState.update { it.copy(connectingFromId = fromId, statusMessage = "Tap another Cell to grow a synapse") }
+    }
+
+    fun completeConnect(toId: String) {
+        val fromId = _uiState.value.connectingFromId ?: return
+        if (fromId == toId) {
+            _uiState.update { it.copy(connectingFromId = null) }
+            return
+        }
+        val edge = SynapseEdge(UUID.randomUUID().toString(), fromId, toId, kind = "extract")
+        _uiState.update { it.copy(edges = it.edges + edge, connectingFromId = null, statusMessage = "Synapse connected") }
+        persistWorkspace()
+    }
+
+    fun cancelConnect() {
+        _uiState.update { it.copy(connectingFromId = null) }
+    }
+
+    fun onLongPressHit(tabId: String, type: Int, extra: String?) {
+        if (extra.isNullOrBlank()) return
+        when (type) {
+            WebView.HitTestResult.SRC_ANCHOR_TYPE -> openChildCell(extra, tabId)
+            WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                dropImage(extra)
+            }
+            else -> dropQuote(extra, _uiState.value.tabs.firstOrNull { it.id == tabId }?.url.orEmpty())
+        }
+    }
+
+    fun dropLink(url: String, worldX: Double, worldY: Double, parentId: String?) {
+        val tab = newTabModel(false).copy(url = url, category = CellCategory.fromUrl(url))
+        val frame = TabFrame(tab.id, worldX, worldY)
+        _uiState.update {
+            it.copy(
+                tabs = it.tabs + tab,
+                frames = it.frames + frame,
+                selectedTabId = tab.id,
+                edges = if (parentId != null) it.edges + SynapseEdge(UUID.randomUUID().toString(), parentId, tab.id, "link") else it.edges,
+            )
+        }
+        registry.dispatchTabOpened(tab.snapshot())
+        loadUrlHandler?.invoke(tab.id, url)
+        persistWorkspace()
+    }
+
+    fun dropImage(url: String) {
+        val state = _uiState.value
+        val node = StickyNode(
+            id = UUID.randomUUID().toString(),
+            x = state.camera.screenToWorldX(state.viewportWidth / 2f),
+            y = state.camera.screenToWorldY(state.viewportHeight / 2f),
+            text = url,
+            sourceUrl = url,
+            category = CellCategory.CUSTOM_STUDIO.name,
+        )
+        _uiState.update { it.copy(stickies = it.stickies + node, statusMessage = "Reference image pinned") }
+        persistWorkspace()
+    }
+
+    fun dropQuote(text: String, sourceUrl: String) {
+        val state = _uiState.value
+        val node = StickyNode(
+            id = UUID.randomUUID().toString(),
+            x = state.camera.screenToWorldX(state.viewportWidth / 2f) + 40.0,
+            y = state.camera.screenToWorldY(state.viewportHeight / 2f) + 40.0,
+            text = text.take(280),
+            sourceUrl = sourceUrl,
+        )
+        _uiState.update { it.copy(stickies = it.stickies + node, statusMessage = "Sticky synapse pinned") }
+        persistWorkspace()
+    }
+
+    fun dropExternal(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            val camera = _uiState.value.camera
+            dropLink(trimmed, camera.screenToWorldX(_uiState.value.viewportWidth / 2f), camera.screenToWorldY(_uiState.value.viewportHeight / 2f), _uiState.value.selectedTabId)
+        } else if (trimmed.isNotBlank()) {
+            dropQuote(trimmed, _uiState.value.selectedTab?.url.orEmpty())
+        }
+    }
+
+    fun setFontFace(face: FontFace) {
+        _uiState.update { it.copy(fontFace = face) }
+    }
+
+    fun setFontZoom(zoom: Int) {
+        _uiState.update { it.copy(fontZoom = zoom.coerceIn(50, 300)) }
+    }
+
+    fun nudgeFontZoom(delta: Int) {
+        setFontZoom(_uiState.value.fontZoom + delta)
+    }
+
+    fun startReadAloud(tabId: String = _uiState.value.selectedTabId) {
+        viewModelScope.launch {
+            val queue = buildList {
+                add(tabId)
+                _uiState.value.edges.filter { it.fromId == tabId }.forEach { add(it.toId) }
+            }.distinct()
+            _uiState.update { it.copy(readQueue = queue.drop(1), speakingTabId = tabId) }
+            speakTab(tabId)
+        }
+    }
+
+    fun stopReadAloud() {
+        readAloud.stop()
+        _uiState.value.speakingTabId?.let { id -> updateTab(id) { it.copy(speaking = false, category = CellCategory.fromUrl(it.url)) } }
+        _uiState.update { it.copy(speakingTabId = null, readQueue = emptyList()) }
+    }
+
+    fun setSpeechSpeed(speed: Float) {
+        readAloud.speed = speed.coerceIn(0.5f, 3f)
+    }
+
+    fun setSpeechPitch(pitch: Float) {
+        readAloud.pitch = pitch.coerceIn(0.5f, 2f)
+    }
+
+    fun saveCustomPuck(puck: CustomPuck) {
+        val pucks = _uiState.value.customPucks.filterNot { it.id == puck.id } + puck
+        _uiState.update { it.copy(customPucks = pucks) }
+        store.saveCustomPucks(pucks)
+        persistWorkspace()
+    }
+
+    fun runCustomPuck(puck: CustomPuck, droppedTabId: String? = null) {
+        val targetId = droppedTabId ?: _uiState.value.selectedTabId
+        if (puck.urls.isNotEmpty()) {
+            puck.urls.forEachIndexed { index, url ->
+                if (index == 0) navigate(targetId, UrlResolver.resolve(url))
+                else openChildCell(UrlResolver.resolve(url), targetId)
+            }
+        }
+        if (puck.javascript.isNotBlank()) {
+            evaluateJs?.invoke(targetId, puck.javascript) { }
+        }
+        if (puck.engineMacro.isNotBlank()) {
+            selectTab(targetId)
+            runEngine(EngineAction.Markdown)
+        }
+        _uiState.update { it.copy(statusMessage = "Ran ${puck.name}") }
+    }
+
+    fun openGoogleService(url: String) {
+        openTab(url)
+        val id = _uiState.value.selectedTabId
+        updateTab(id) { it.copy(category = CellCategory.GOOGLE) }
+    }
+
+    fun googleSignIn(activity: android.app.Activity) {
+        viewModelScope.launch {
+            val status = GoogleHub.signIn(activity, serverClientId = null)
+            _uiState.update { it.copy(googleStatus = status, statusMessage = status) }
+        }
+    }
+
+    fun persistWorkspace() {
+        val state = _uiState.value
+        val snapshot = WorkspaceSnapshot(
+            cells = state.tabs.mapNotNull { tab ->
+                val frame = state.frames.firstOrNull { it.tabId == tab.id } ?: return@mapNotNull null
+                WorkspaceCell(
+                    id = tab.id,
+                    url = tab.url,
+                    title = tab.title,
+                    category = tab.category.name,
+                    x = frame.x,
+                    y = frame.y,
+                    width = frame.width,
+                    height = frame.height,
+                    circular = tab.circular,
+                )
+            },
+            edges = state.edges,
+            stickies = state.stickies,
+            strokes = state.strokes,
+            pucks = state.customPucks,
+        )
+        store.saveWorkspace(snapshot)
+    }
+
+    override fun onCleared() {
+        persistWorkspace()
+        readAloud.shutdown()
+        super.onCleared()
+    }
+
+    private fun spawnCell(url: String, privateTab: Boolean, parentId: String?) {
+        val tab = newTabModel(privateTab).copy(url = url, category = CellCategory.fromUrl(url))
+        _uiState.update {
+            val parent = parentId?.let { id -> it.frames.firstOrNull { frame -> frame.tabId == id } }
+            val frame = if (parent != null) CanvasMath.orbitalFrame(parent, tab.id) else CanvasMath.nextFrame(it.frames, tab.id)
+            val edges = if (parentId != null) it.edges + SynapseEdge(UUID.randomUUID().toString(), parentId, tab.id, "link") else it.edges
+            it.copy(
+                tabs = it.tabs + tab,
+                selectedTabId = tab.id,
+                addressText = if (UrlResolver.isHome(url)) "" else url,
+                frames = it.frames + frame,
+                canvasMode = CanvasMode.Focus,
+                camera = CanvasMath.focusFrame(frame, it.viewportWidth, it.viewportHeight),
+                edges = edges,
+            )
+        }
+        registry.dispatchTabOpened(tab.snapshot())
+        registry.dispatchTabSelected(tab.snapshot())
+        loadUrlHandler?.invoke(tab.id, url)
+        persistWorkspace()
+    }
+
+    private fun spawnEngineCell(sourceId: String, result: EngineResult) {
+        val tab = newTabModel(false).copy(
+            url = "plasma://engine/${result.title}",
+            title = result.title,
+            category = CellCategory.ENGINE_DATA,
+        )
+        val html = HomePage.engineHtml(result.title, result.body)
+        _uiState.update {
+            val parent = it.frames.firstOrNull { frame -> frame.tabId == sourceId }
+            val frame = if (parent != null) CanvasMath.orbitalFrame(parent, tab.id) else CanvasMath.nextFrame(it.frames, tab.id)
+            it.copy(
+                tabs = it.tabs + tab,
+                frames = it.frames + frame,
+                selectedTabId = tab.id,
+                edges = it.edges + SynapseEdge(UUID.randomUUID().toString(), sourceId, tab.id, "extract"),
+            )
+        }
+        registry.dispatchTabOpened(tab.snapshot())
+        loadHtmlHandler?.invoke(tab.id, html, "https://plasma.browser/engine")
+        persistWorkspace()
+    }
+
+    private fun pipeExtractDownstream(tabId: String) {
+        val targets = _uiState.value.edges.filter { it.fromId == tabId && it.kind == "extract" }.map { it.toId }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val html = pageHtmlProvider?.invoke(tabId)
+            val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return@launch
+            val result = withContext(Dispatchers.IO) { engineClient.markdown(tab.url, html) }
+            if (!result.ok) return@launch
+            targets.forEach { targetId ->
+                val target = _uiState.value.tabs.firstOrNull { it.id == targetId } ?: return@forEach
+                if (target.category == CellCategory.ENGINE_DATA) {
+                    loadHtmlHandler?.invoke(targetId, HomePage.engineHtml(result.title, result.body), "https://plasma.browser/engine")
+                }
+            }
+        }
+    }
+
+    private suspend fun speakTab(tabId: String) {
+        updateTab(tabId) { it.copy(speaking = true, category = CellCategory.MEDIA_TTS) }
+        val text = pageTextProvider?.invoke(tabId).orEmpty().ifBlank {
+            _uiState.value.tabs.firstOrNull { it.id == tabId }?.title.orEmpty()
+        }
+        currentSentences = text.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+        readAloud.speak(text)
+    }
+
+    private fun advanceReadQueue() {
+        val speaking = _uiState.value.speakingTabId
+        if (speaking != null) {
+            updateTab(speaking) { it.copy(speaking = false, category = CellCategory.fromUrl(it.url)) }
+        }
+        val next = _uiState.value.readQueue.firstOrNull()
+        if (next == null) {
+            _uiState.update { it.copy(speakingTabId = null) }
+            return
+        }
+        _uiState.update { it.copy(readQueue = it.readQueue.drop(1), speakingTabId = next) }
+        viewModelScope.launch { speakTab(next) }
+    }
+
+    private fun restoreWorkspace(snapshot: WorkspaceSnapshot): RestoredWorkspace? {
+        if (snapshot.cells.isEmpty()) return null
+        val tabs = snapshot.cells.map { cell ->
+            BrowserTab(
+                id = cell.id,
+                title = cell.title.ifBlank { "New Cell" },
+                url = cell.url.ifBlank { UrlResolver.HOME_URL },
+                category = runCatching { CellCategory.valueOf(cell.category) }.getOrDefault(CellCategory.WEB),
+                circular = cell.circular,
+            )
+        }
+        val frames = snapshot.cells.map { cell ->
+            TabFrame(cell.id, cell.x, cell.y, cell.width, cell.height)
+        }
+        return RestoredWorkspace(tabs.first(), tabs, frames)
+    }
+
     private fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         _uiState.update { state ->
             state.copy(tabs = state.tabs.map { if (it.id == tabId) transform(it) else it })
@@ -431,9 +862,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private fun newTabModel(privateTab: Boolean) = BrowserTab(
         id = UUID.randomUUID().toString(),
-        title = if (privateTab) "Private tab" else "New tab",
+        title = if (privateTab) "Private Cell" else "New Cell",
         isPrivate = privateTab,
     )
 
     private fun BrowserTab.snapshot() = TabSnapshot(id, url, title, isPrivate)
+
+    private data class RestoredWorkspace(
+        val first: BrowserTab,
+        val tabs: List<BrowserTab>,
+        val frames: List<TabFrame>,
+    )
 }

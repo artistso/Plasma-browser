@@ -2,14 +2,19 @@ package com.plasmabrowser.app.data
 
 import android.content.Context
 import com.plasmabrowser.app.browser.Bookmark
+import com.plasmabrowser.app.browser.CustomPuck
 import com.plasmabrowser.app.browser.DownloadItem
 import com.plasmabrowser.app.browser.HistoryEntry
+import com.plasmabrowser.app.browser.WorkspaceSnapshot
 import com.plasmabrowser.app.engine.EngineSettings
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 
 class JsonStore(context: Context) {
     private val prefs = context.getSharedPreferences("plasma_browser", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     fun loadBookmarks(): List<Bookmark> = readArray(KEY_BOOKMARKS) { obj ->
         Bookmark(
@@ -90,6 +95,32 @@ class JsonStore(context: Context) {
         prefs.edit().putString(KEY_ENGINE, obj.toString()).apply()
     }
 
+    fun loadWorkspace(): WorkspaceSnapshot {
+        val raw = prefs.getString(KEY_WORKSPACE, null) ?: return WorkspaceSnapshot()
+        return try {
+            json.decodeFromString(raw)
+        } catch (_: Exception) {
+            WorkspaceSnapshot()
+        }
+    }
+
+    fun saveWorkspace(snapshot: WorkspaceSnapshot) {
+        prefs.edit().putString(KEY_WORKSPACE, json.encodeToString(snapshot)).apply()
+    }
+
+    fun loadCustomPucks(): List<CustomPuck> {
+        val raw = prefs.getString(KEY_PUCKS, null) ?: return emptyList()
+        return try {
+            json.decodeFromString(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCustomPucks(pucks: List<CustomPuck>) {
+        prefs.edit().putString(KEY_PUCKS, json.encodeToString(pucks)).apply()
+    }
+
     private fun <T> readArray(key: String, map: (JSONObject) -> T): List<T> {
         val raw = prefs.getString(key, "[]") ?: "[]"
         return try {
@@ -115,5 +146,7 @@ class JsonStore(context: Context) {
         private const val KEY_HISTORY = "history"
         private const val KEY_DOWNLOADS = "downloads"
         private const val KEY_ENGINE = "engine"
+        private const val KEY_WORKSPACE = "workspace"
+        private const val KEY_PUCKS = "custom_pucks"
     }
 }

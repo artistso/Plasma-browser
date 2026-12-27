@@ -19,8 +19,10 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **ABI:** `arm64-v8a`
 - **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
 - **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
-- **UI:** blue infinite canvas. Every tab is a window on that canvas. Pinch to zoom, drag empty space to pan, drag a window title to move it, and drag the corner handle to resize. Floating pucks replace the top tab strip and side toolbars so chrome stays clear of the notification shade.
-- **Engine bridge:** a floating card that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
+- **UI:** cytoplasm infinite canvas (`#050B14`). Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Pinch to zoom, drag empty space to pan, drag a Cell rim to move it, and double-tap the rim to morph between a circle and a reachable pod. Floating radial pucks replace the top tab strip and side toolbars.
+- **Studio:** S-Pen draws on the background with Jetpack Ink. Finger pans unless finger-draw is on. Two-finger tap undoes, three-finger tap redoes.
+- **Synapses:** connect Cells so opening a child Cell or running an Engine extract can stream Markdown downstream (RNA seam). Workspaces persist locally as a DNA time-capsule.
+- **Engine bridge:** a puck panel that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
 
 ### Build the APK
 
@@ -40,8 +42,8 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 2. On the tablet, open **Settings → Security and privacy → Install unknown apps** (wording varies by One UI version) and allow the file manager or browser you will use to install the APK.
 3. Open the APK and install **Plasma Browser**.
 4. Launch it in landscape or portrait. Split-screen and DeX are supported.
-5. Pinch to zoom the canvas. Use the floating pucks for back, reload, address, overview, and tools.
-6. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address, `Ctrl+R` reload.
+5. Pinch to zoom the canvas. Use the floating pucks for back, reload, address, overview, studio, and tools.
+6. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new Cell, `Ctrl+W` dissolve Cell, `Ctrl+L` address, `Ctrl+R` reload.
 7. GitHub Actions builds the debug APK on every push to `main`. Open the **Android APK** workflow run and download the `plasma-browser-debug` artifact.
 
 The debug build is signed with the Android debug keystore. It is meant for sideloading and development, not Play Store distribution.
@@ -62,9 +64,9 @@ On the tablet:
 
 1. Run the engine on a computer the tablet can reach, or on the tablet itself if you later ship an on-device build.
 2. If the engine is on another machine, bind it to the LAN address and set a token. Do not expose the port to the internet.
-3. Open the tools puck, then **Plasma Engine**.
+3. Open the tools puck, then **Engine**.
 4. Enter host, port, and optional bearer token, then **Save and test connection**.
-5. Use **Markdown**, **HTML**, **Extract**, or **Screenshot** against the current tab.
+5. Use **Markdown**, **HTML**, **Extract**, or **Screenshot** against the current Cell. Successful extracts spawn a connected emerald Engine Cell.
 
 Example HTTP call:
 
@@ -77,7 +79,7 @@ curl http://127.0.0.1:9222/v1/markdown \
 ## Roadmap
 
 1. **Plasma Browser** (this repo) — tablet browser shell, engine import, module registry.
-2. **bloodtype** — identity and session typing across tabs and engine jobs.
+2. **bloodtype** — identity and session typing across Cells and engine jobs.
 3. **DNA** — durable page memory and extract archives.
 4. **RNA** — transient page signals and live extract streams.
 5. **lung** — reserved. The product name is still unknown; the module seam id is already `lung`.

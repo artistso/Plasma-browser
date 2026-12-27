@@ -1,12 +1,12 @@
 # Plasma modules
 
-Plasma Browser is the first foundation repository in a modular biological-architecture ecosystem. The Android browser core stays small. Future repositories plug in through Kotlin interfaces instead of rewriting tabs, WebView, or the engine bridge.
+Plasma Browser is the first foundation repository in a modular biological-architecture ecosystem. The Android browser core stays small. Future repositories plug in through Kotlin interfaces instead of rewriting Cells, WebView, or the engine bridge. The UI names every tab a Cell; the module seam types remain `TabHost` and `TabSnapshot`.
 
 ## Registry
 
 `PlasmaModuleRegistry` is the only registration surface. A module implements `PlasmaModule` and receives:
 
-- `TabHost` — open, close, select, and list tabs
+- `TabHost` — open, close, select, and list Cells (API names stay tab-based)
 - `PageHost` — current page context, JavaScript evaluation, navigation
 - `NetworkHost` — observe main-frame navigations
 - `AutomationHost` — run named automation requests
@@ -17,9 +17,9 @@ Built-in modules (`plasma.bookmarks`, `plasma.history`, `plasma.downloads`, `pla
 
 | Id | Future repo | Intended role |
 | --- | --- | --- |
-| `bloodtype` | `bloodtype` | Identity, session typing, and profile boundaries across tabs |
-| `dna` | `DNA` | Durable page memory, bookmark graph, long-lived extract archives |
-| `rna` | `RNA` | Transient page signals, live extract streams, short-lived workers |
+| `bloodtype` | `bloodtype` | Identity, session typing, and profile boundaries across Cells |
+| `dna` | `DNA` | Durable page memory, workspace time-capsules, bookmark graph, long-lived extract archives |
+| `rna` | `RNA` | Transient page signals, live extract streams along synapse connectors, short-lived workers |
 | `lung` | `lung` (name still open) | Reserved until that repository chooses its public name |
 
 Placeholder modules currently occupy these ids so the settings screen and tests can prove the seams exist. Replace a placeholder by calling `registry.register(...)` with a real implementation that uses the same id.
