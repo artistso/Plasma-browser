@@ -1,0 +1,23 @@
+# Engine build output
+engine/.blood/
+engine/target/
+engine/out/
+engine/**/*.o
+engine/node_modules/
+engine/prod-pages/
+engine/prod-work/
+engine/.env
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+*.apk
+*.aab
+
+# OS
+.DS_Store
+Thumbs.db
