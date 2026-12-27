@@ -31,8 +31,8 @@ data class CameraState(
     }
 
     companion object {
-        const val MIN_SCALE = 0.18f
-        const val MAX_SCALE = 2.4f
+        const val MIN_SCALE = 0.16f
+        const val MAX_SCALE = 2.6f
     }
 }
 
@@ -50,25 +50,56 @@ data class TabFrame(
 
     fun movedBy(dx: Float, dy: Float): TabFrame = copy(x = x + dx, y = y + dy)
 
+    fun resizedBy(dw: Float, dh: Float): TabFrame = copy(
+        width = (width + dw).coerceIn(MIN_WIDTH, MAX_WIDTH),
+        height = (height + dh).coerceIn(MIN_HEIGHT, MAX_HEIGHT),
+    )
+
+    fun containsWorld(worldX: Float, worldY: Float): Boolean =
+        worldX >= x && worldX <= right && worldY >= y && worldY <= bottom
+
+    fun titleContainsWorld(worldX: Float, worldY: Float): Boolean =
+        containsWorld(worldX, worldY) && worldY <= y + TITLE_BAR
+
     companion object {
         const val DEFAULT_WIDTH = 1080f
         const val DEFAULT_HEIGHT = 740f
+        const val MIN_WIDTH = 420f
+        const val MIN_HEIGHT = 320f
+        const val MAX_WIDTH = 2400f
+        const val MAX_HEIGHT = 1800f
         const val GAP = 72f
-        const val TITLE_BAR = 44f
+        const val TITLE_BAR = 48f
+        const val ORIGIN = 80f
+        const val COLUMNS = 2
     }
 }
 
 object CanvasMath {
-    fun nextFrame(existing: List<TabFrame>, tabId: String): TabFrame {
+    fun nextFrame(existing: List<TabFrame>, tabId: String, columns: Int = TabFrame.COLUMNS): TabFrame {
         if (existing.isEmpty()) {
-            return TabFrame(tabId = tabId, x = 80f, y = 80f)
+            return TabFrame(tabId = tabId, x = TabFrame.ORIGIN, y = TabFrame.ORIGIN)
         }
-        val rightmost = existing.maxBy { it.right }
+        val index = existing.size
+        val col = index % columns
+        val row = index / columns
         return TabFrame(
             tabId = tabId,
-            x = rightmost.right + TabFrame.GAP,
-            y = rightmost.y,
+            x = TabFrame.ORIGIN + col * (TabFrame.DEFAULT_WIDTH + TabFrame.GAP),
+            y = TabFrame.ORIGIN + row * (TabFrame.DEFAULT_HEIGHT + TabFrame.GAP),
         )
+    }
+
+    fun hitFrame(frames: List<TabFrame>, camera: CameraState, screenX: Float, screenY: Float): TabFrame? {
+        val worldX = camera.screenToWorldX(screenX)
+        val worldY = camera.screenToWorldY(screenY)
+        return frames.lastOrNull { it.containsWorld(worldX, worldY) }
+    }
+
+    fun hitTitle(frames: List<TabFrame>, camera: CameraState, screenX: Float, screenY: Float): TabFrame? {
+        val worldX = camera.screenToWorldX(screenX)
+        val worldY = camera.screenToWorldY(screenY)
+        return frames.lastOrNull { it.titleContainsWorld(worldX, worldY) }
     }
 
     fun fitAll(frames: List<TabFrame>, viewportWidth: Float, viewportHeight: Float, padding: Float = 96f): CameraState {

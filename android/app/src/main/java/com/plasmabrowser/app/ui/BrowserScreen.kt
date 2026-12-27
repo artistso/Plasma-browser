@@ -218,6 +218,7 @@ fun BrowserScreen(
             onFocusTab = viewModel::focusTab,
             onCloseTab = viewModel::closeTab,
             onMoveTab = viewModel::moveTab,
+            onResizeTab = viewModel::resizeTab,
             onPan = viewModel::panCamera,
             onZoom = viewModel::zoomCamera,
         )

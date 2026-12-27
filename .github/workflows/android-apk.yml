@@ -6,28 +6,48 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+
+      # v4 no longer installs the removed `tools` package. v3 still defaults to it
+      # and fails with "Failed to find package 'tools'".
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
       - name: Install SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          echo "sdk.dir=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" > android/local.properties
+
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Make Gradle wrapper executable
+        working-directory: android
         run: chmod +x gradlew
+
       - name: Unit tests
+        working-directory: android
         run: ./gradlew testDebugUnitTest --stacktrace
+
       - name: Assemble debug APK
+        working-directory: android
         run: ./gradlew assembleDebug --stacktrace
+
       - name: Verify APK
+        working-directory: android
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
@@ -41,7 +61,9 @@ jobs:
               assert any(n.endswith(".dex") for n in names)
           print("APK structure ok")
           PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: plasma-browser-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

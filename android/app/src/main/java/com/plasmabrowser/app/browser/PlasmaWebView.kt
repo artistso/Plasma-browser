@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Message
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -53,8 +54,8 @@ class PlasmaWebView(
             mediaPlaybackRequiresUserGesture = false
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(true)
-            setSupportZoom(true)
-            builtInZoomControls = true
+            setSupportZoom(false)
+            builtInZoomControls = false
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
@@ -123,6 +124,14 @@ class PlasmaWebView(
     fun applyPrivate(isPrivate: Boolean) {
         webView.settings.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         webView.settings.saveFormData = !isPrivate
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.pointerCount >= 2) {
+            parent?.requestDisallowInterceptTouchEvent(false)
+            return false
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     fun setInteractive(enabled: Boolean) {

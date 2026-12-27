@@ -19,7 +19,7 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **ABI:** `arm64-v8a`
 - **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
 - **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
-- **UI:** blue infinite canvas. Every tab is a window on that canvas. Pinch to zoom, drag empty space to pan, drag a window title to move it. Floating pucks replace the top tab strip and side toolbars so chrome stays clear of the notification shade.
+- **UI:** blue infinite canvas. Every tab is a window on that canvas. Pinch to zoom, drag empty space to pan, drag a window title to move it, and drag the corner handle to resize. Floating pucks replace the top tab strip and side toolbars so chrome stays clear of the notification shade.
 - **Engine bridge:** a floating card that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
 
 ### Build the APK
@@ -42,7 +42,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 4. Launch it in landscape or portrait. Split-screen and DeX are supported.
 5. Pinch to zoom the canvas. Use the floating pucks for back, reload, address, overview, and tools.
 6. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address, `Ctrl+R` reload.
-7. GitHub Actions builds the debug APK on every push. Download `plasma-browser-debug` from the workflow run artifacts.
+7. GitHub Actions builds the debug APK on every push to `main`. Open the **Android APK** workflow run and download the `plasma-browser-debug` artifact.
 
 The debug build is signed with the Android debug keystore. It is meant for sideloading and development, not Play Store distribution.
 

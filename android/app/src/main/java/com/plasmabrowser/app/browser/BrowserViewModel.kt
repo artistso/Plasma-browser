@@ -180,6 +180,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun resizeTab(tabId: String, worldDw: Float, worldDh: Float) {
+        _uiState.update { state ->
+            state.copy(frames = state.frames.map { if (it.tabId == tabId) it.resizedBy(worldDw, worldDh) else it })
+        }
+    }
+
     fun showOverview() {
         _uiState.update { state ->
             state.copy(
