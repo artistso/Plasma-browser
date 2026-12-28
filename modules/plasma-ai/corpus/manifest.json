@@ -1,0 +1,13 @@
+{
+  "schema": "plasma-ai-corpus-v1",
+  "entries": [
+    {
+      "path": "plasma-iv.md",
+      "kind": "synthetic",
+      "source": "Plasma IV public architecture example",
+      "license": "MIT",
+      "sha256": "1a00a2e4f1d050f4a99de47a10a1dff1aa3699e2be4abda1e52536ccf23cbe7f",
+      "approved_for_retrieval": true
+    }
+  ]
+}

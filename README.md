@@ -10,6 +10,8 @@ The installable deliverable is the Android APK. The engine tree is included so t
 
 **0.6.6 Readable flow preview:** an explicit, native Settings action adapts semantic article line length and spacing in the selected, focused HTTPS Cell. It does not draw new cards, change controls, or persist across navigation. Sensitive or unsupported documents retain original rendering. See [scope, external review and acceptance](docs/READING_FLOW.md).
 
+**Plasma AI / Lean Plasma 4 (research module):** an explicit approved-source corpus, local-only model client, finite exact ambiguity solver and Lean proof. No user-data ingestion or training, no Android integration claim yet. [Module and verification plan](modules/plasma-ai/README.md).
+
 ## Repository layout
 
 | Path | Role |
