@@ -63,12 +63,12 @@ fun GlassOrbFace(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.cytoplasm.copy(alpha = 0.55f),
-                        ring.copy(alpha = if (active) 0.42f else 0.22f),
-                        Color.White.copy(alpha = 0.10f),
+                        palette.cytoplasm.copy(alpha = 0.62f),
+                        ring.copy(alpha = if (active) 0.38f else 0.18f),
+                        Color.White.copy(alpha = 0.08f),
                     ),
-                    center = Offset(center.x, center.y + r * 0.18f),
-                    radius = r * 1.05f,
+                    center = Offset(center.x + r * 0.08f, center.y + r * 0.22f),
+                    radius = r * 1.08f,
                 ),
                 radius = r,
                 center = center,
@@ -76,9 +76,23 @@ fun GlassOrbFace(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
+                        ring.copy(alpha = 0.0f),
+                        ring.copy(alpha = if (active) 0.34f else 0.20f),
+                        Color(0xFFFF8A6A).copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.22f),
+                    ),
+                    center = Offset(center.x - r * 0.12f, center.y - r * 0.08f),
+                    radius = r * 0.92f,
+                ),
+                radius = r * 0.86f,
+                center = Offset(center.x + r * 0.10f, center.y + r * 0.16f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
                         Color.Transparent,
-                        palette.navy.copy(alpha = 0.18f),
-                        Color.White.copy(alpha = 0.28f),
+                        palette.navy.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.30f),
                     ),
                     center = center,
                     radius = r,
@@ -87,9 +101,14 @@ fun GlassOrbFace(
                 center = center,
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.55f),
-                radius = r * 0.18f,
+                color = Color.White.copy(alpha = 0.62f),
+                radius = r * 0.16f,
                 center = Offset(center.x - r * 0.28f, center.y - r * 0.32f),
+            )
+            drawCircle(
+                color = ring.copy(alpha = 0.28f),
+                radius = r * 0.42f,
+                center = Offset(center.x + r * 0.18f, center.y + r * 0.22f),
             )
             drawArc(
                 color = Color.White.copy(alpha = 0.72f),

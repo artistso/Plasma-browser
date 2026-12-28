@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -56,6 +57,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.viewinterop.AndroidView
 import com.plasmabrowser.app.browser.BrowserTab
 import com.plasmabrowser.app.browser.CanvasLayerId
@@ -120,6 +122,7 @@ fun InfiniteCanvas(
     onSettleTabDrag: (String) -> Unit,
     onPan: (Float, Float) -> Unit,
     onZoom: (Float, Float, Float) -> Unit,
+    onRotate: (Float) -> Unit,
     onGestureSettled: () -> Unit,
     onStroke: (WorldStroke) -> Unit,
     onEraseAt: (Double, Double) -> Unit,
@@ -160,13 +163,17 @@ fun InfiniteCanvas(
                             multiTouch = true
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
+                            val rotation = event.calculateRotation()
                             val centroid = event.calculateCentroid()
-                            gestureTravel += pan.getDistance() + kotlin.math.abs(zoom - 1f) * 80f
+                            gestureTravel += pan.getDistance() + kotlin.math.abs(zoom - 1f) * 80f + kotlin.math.abs(rotation)
                             if (zoom != 1f) {
                                 onZoom(centroid.x / density, centroid.y / density, zoom)
                             }
                             if (pan != Offset.Zero) {
                                 onPan(pan.x / density, pan.y / density)
+                            }
+                            if (rotation != 0f) {
+                                onRotate(rotation)
                             }
                             pressed.forEach { if (it.positionChanged()) it.consume() }
                         } else if (!multiTouch && pressed.size == 1) {
@@ -226,11 +233,12 @@ fun InfiniteCanvas(
             key(tab.id) {
                 val frame = frames.firstOrNull { it.tabId == tab.id }
                 if (frame != null && frame.intersectsViewport(camera, viewportWidth, viewportHeight)) {
-                    val screenX = camera.worldToScreenX(frame.x)
-                    val screenY = camera.worldToScreenY(frame.y)
                     val selected = tab.id == selectedTabId
                     val interactive = canvasMode == CanvasMode.Focus && selected && !studioActive
                     val scale = camera.scale
+                    val center = camera.worldToScreen(frame.centerX, frame.centerY)
+                    val screenX = center.x.toFloat() - (frame.width * scale).toFloat() / 2f
+                    val screenY = center.y.toFloat() - (frame.height * scale).toFloat() / 2f
                     val lod = scale < CameraState.LOD_SCALE
                     val titleHeight = (TabFrame.TITLE_BAR * scale).toFloat().coerceAtLeast(28f)
                     val timeline = timelines[tab.id]
@@ -247,7 +255,8 @@ fun InfiniteCanvas(
                                     (screenY * density).roundToInt(),
                                 )
                             }
-                            .requiredSize((frame.width * scale).dp, (frame.height * scale).dp),
+                            .requiredSize((frame.width * scale).dp, (frame.height * scale).dp)
+                            .graphicsLayer { rotationZ = camera.rotationDeg },
                     ) {
                         Column(modifier = Modifier.fillMaxSize().background(palette.navy.copy(alpha = 0.92f))) {
                             Box(
@@ -279,21 +288,22 @@ fun InfiniteCanvas(
                                             onDragEnd = { onSettleTabDrag(tab.id) },
                                             onDrag = { change, drag ->
                                                 change.consume()
-                                                val liveScale = cameraState.value.scale
+                                                val live = cameraState.value
                                                 val localX = change.position.x - size.width / 2f
                                                 val localY = change.position.y - size.height / 2f
                                                 val quadrant = QuadrantMath.quadrantOf(localX, localY)
+                                                val worldDrag = CanvasMath.rotateDelta(drag.x / density, drag.y / density, -live.rotationDeg)
                                                 if (quadrant == RadialQuadrant.SOUTH) {
                                                     onResizeTab(
                                                         tab.id,
-                                                        (drag.x / density / liveScale).toDouble(),
-                                                        (drag.y / density / liveScale).toDouble(),
+                                                        (worldDrag.first / live.scale).toDouble(),
+                                                        (worldDrag.second / live.scale).toDouble(),
                                                     )
                                                 } else if (!tab.pinned) {
                                                     onMoveTab(
                                                         tab.id,
-                                                        (drag.x / density / liveScale).toDouble(),
-                                                        (drag.y / density / liveScale).toDouble(),
+                                                        (worldDrag.first / live.scale).toDouble(),
+                                                        (worldDrag.second / live.scale).toDouble(),
                                                     )
                                                 }
                                             },
@@ -414,11 +424,12 @@ fun InfiniteCanvas(
                                                 onDragEnd = { onSettleTabDrag(tab.id) },
                                                 onDrag = { change, drag ->
                                                     change.consume()
-                                                    val liveScale = cameraState.value.scale
+                                                    val live = cameraState.value
+                                                    val worldDrag = CanvasMath.rotateDelta(drag.x / density, drag.y / density, -live.rotationDeg)
                                                     onResizeTab(
                                                         tab.id,
-                                                        (drag.x / density / liveScale).toDouble(),
-                                                        (drag.y / density / liveScale).toDouble(),
+                                                        (worldDrag.first / live.scale).toDouble(),
+                                                        (worldDrag.second / live.scale).toDouble(),
                                                     )
                                                 },
                                             )
@@ -435,8 +446,9 @@ fun InfiniteCanvas(
         }
 
         stickies.forEach { node ->
-            val x = camera.worldToScreenX(node.x)
-            val y = camera.worldToScreenY(node.y)
+            val screen = camera.worldToScreen(node.x, node.y)
+            val x = screen.x.toFloat()
+            val y = screen.y.toFloat()
             Box(
                 modifier = Modifier
                     .offset { IntOffset((x * density).roundToInt(), (y * density).roundToInt()) }

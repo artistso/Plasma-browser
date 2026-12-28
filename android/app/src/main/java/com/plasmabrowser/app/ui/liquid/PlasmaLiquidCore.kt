@@ -244,13 +244,15 @@ fun AnimatedNodeConnectorsOverlay(
         edges.forEach { edge ->
             val from = frameMap[edge.fromId] ?: return@forEach
             val to = frameMap[edge.toId] ?: return@forEach
+            val fromScreen = camera.worldToScreen(from.centerX, from.centerY)
+            val toScreen = camera.worldToScreen(to.centerX, to.centerY)
             val start = Offset(
-                camera.worldToScreenX(from.centerX) * density,
-                camera.worldToScreenY(from.centerY) * density,
+                fromScreen.x.toFloat() * density,
+                fromScreen.y.toFloat() * density,
             )
             val end = Offset(
-                camera.worldToScreenX(to.centerX) * density,
-                camera.worldToScreenY(to.centerY) * density,
+                toScreen.x.toFloat() * density,
+                toScreen.y.toFloat() * density,
             )
             val dx = kotlin.math.abs(end.x - start.x) * 0.5f + 60f
             val path = Path().apply {

@@ -31,6 +31,7 @@ enum class HudOrbId(val key: String, val label: String) {
     STATUS("status", "Status"),
     PANEL("panel", "Panel"),
     LIBRARY("library", "Library"),
+    DOCK("dock", "Dock"),
     ;
 
     companion object {
@@ -64,6 +65,7 @@ object HudCatalog {
         HudOrbId.STATUS -> QuadrantActions(east = "Pin", west = "Dismiss", north = "History")
         HudOrbId.PANEL -> QuadrantActions(east = "Pin", west = "Close", north = "Expand")
         HudOrbId.LIBRARY -> QuadrantActions(east = "Pin", west = "Close", north = "Clear")
+        HudOrbId.DOCK -> QuadrantActions(east = "Pin", west = "Upright", north = "Expand")
     }
 
     fun tabActions(pinned: Boolean): QuadrantActions = QuadrantActions(
@@ -96,7 +98,41 @@ object HudLayout {
             HudOrbState(HudOrbId.STATUS.key, w * 0.32f, h - 48f),
             HudOrbState(HudOrbId.PANEL.key, w * 0.5f - 180f, 72f, scale = 1.2f),
             HudOrbState(HudOrbId.LIBRARY.key, w * 0.5f - 180f, 120f, scale = 1.2f),
+            HudOrbState(HudOrbId.DOCK.key, w * 0.5f - 36f, h - 108f, scale = 1.25f),
         )
+    }
+
+    val dockCore: Set<String> = setOf(
+        HudOrbId.DOCK.key,
+        HudOrbId.BACK.key,
+        HudOrbId.ADDRESS.key,
+        HudOrbId.NEW_CELL.key,
+        HudOrbId.TOOLS.key,
+    )
+
+    fun isDockVisible(orb: HudOrbState, expanded: Boolean): Boolean {
+        if (!orb.visible) return false
+        if (orb.pinned) return true
+        if (orb.id in dockCore) return true
+        return expanded
+    }
+
+    fun expandDock(orbs: List<HudOrbState>, viewportWidth: Float, viewportHeight: Float): List<HudOrbState> {
+        val dock = orbs.firstOrNull { it.id == HudOrbId.DOCK.key } ?: return orbs
+        val extras = orbs.filter { it.id !in dockCore && !it.pinned }
+        if (extras.isEmpty()) return orbs
+        val radius = 118f
+        return orbs.map { orb ->
+            val index = extras.indexOfFirst { it.id == orb.id }
+            if (index < 0) orb
+            else {
+                val angle = Math.toRadians(-90.0 + index * (360.0 / extras.size))
+                orb.copy(
+                    x = dock.x + (kotlin.math.cos(angle) * radius).toFloat(),
+                    y = dock.y + (kotlin.math.sin(angle) * radius).toFloat(),
+                )
+            }
+        }
     }
 
     fun mergeSaved(defaults: List<HudOrbState>, saved: List<HudOrbState>): List<HudOrbState> {

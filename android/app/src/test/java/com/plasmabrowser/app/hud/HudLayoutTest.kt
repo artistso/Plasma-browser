@@ -63,4 +63,19 @@ class HudLayoutTest {
         assertEquals("Close", tab.north)
         assertEquals("Unpin", HudCatalog.tabActions(pinned = true).west)
     }
+
+    @Test
+    fun collapsedDockHidesSecondaryOrbsUnlessPinned() {
+        val orbs = HudLayout.defaults(1280f, 800f)
+        val studio = orbs.first { it.id == HudOrbId.STUDIO.key }
+        val back = orbs.first { it.id == HudOrbId.BACK.key }
+        assertTrue(HudLayout.isDockVisible(back, expanded = false))
+        assertTrue(!HudLayout.isDockVisible(studio, expanded = false))
+        assertTrue(HudLayout.isDockVisible(studio, expanded = true))
+        val pinned = studio.copy(pinned = true)
+        assertTrue(HudLayout.isDockVisible(pinned, expanded = false))
+        val expanded = HudLayout.expandDock(orbs, 1280f, 800f)
+        val moved = expanded.first { it.id == HudOrbId.STUDIO.key }
+        assertTrue(moved.x != studio.x || moved.y != studio.y)
+    }
 }

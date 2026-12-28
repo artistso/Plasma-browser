@@ -92,6 +92,8 @@ data class BrowserUiState(
     val timelines: Map<String, HistoryTimelineState> = emptyMap(),
     val layersOpen: Boolean = false,
     val findQuery: String = "",
+    val defaultCircular: Boolean = true,
+    val dockExpanded: Boolean = false,
 ) {
     val selectedTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == selectedTabId }
@@ -157,6 +159,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             circularRestyle = circularRestyle,
             onionSkin = onionSkin,
             timelines = tabs.associate { it.id to HistoryTimeline.record(HistoryTimelineState(onionEnabled = onionSkin), it.url, it.title) },
+            defaultCircular = store.loadDefaultCircular(),
+            dockExpanded = store.loadDockExpanded(),
+            camera = CameraState(rotationDeg = store.loadCanvasRotation()),
         )
         registry = PlasmaModuleRegistry(
             tabs = object : TabHost {
@@ -231,7 +236,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (width <= 0f || height <= 0f) return
         val current = _uiState.value
         if (current.viewportWidth == width && current.viewportHeight == height) return
-        _uiState.update { it.copy(viewportWidth = width, viewportHeight = height) }
+        _uiState.update {
+            it.copy(
+                viewportWidth = width,
+                viewportHeight = height,
+                camera = it.camera.withPivot(width, height),
+            )
+        }
         if (current.camera == CameraState() && current.frames.isNotEmpty()) {
             focusSelected()
         }
@@ -254,6 +265,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun rotateCamera(deltaDeg: Float) {
+        if (!deltaDeg.isFinite() || deltaDeg == 0f) return
+        _uiState.update { it.copy(camera = it.camera.rotateBy(deltaDeg)) }
+    }
+
+    fun resetCanvasRotation() {
+        _uiState.update { it.copy(camera = it.camera.resetRotation(), statusMessage = "Canvas upright") }
+        persistWorkspace()
+    }
+
     fun onGestureSettled() {
         _uiState.value.tabs.forEach { tab ->
             snapshotProvider?.invoke(tab.id)?.let { bitmap ->
@@ -266,7 +287,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun teleportTo(worldX: Double, worldY: Double) {
         val state = _uiState.value
         _uiState.update {
-            it.copy(camera = CanvasMath.teleport(worldX, worldY, state.viewportWidth, state.viewportHeight, state.camera.scale))
+            it.copy(
+                camera = CanvasMath.teleport(worldX, worldY, state.viewportWidth, state.viewportHeight, state.camera.scale)
+                    .copy(rotationDeg = state.camera.rotationDeg),
+            )
         }
     }
 
@@ -316,7 +340,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { state ->
             state.copy(
                 canvasMode = CanvasMode.Overview,
-                camera = CanvasMath.fitAll(state.frames, state.viewportWidth, state.viewportHeight),
+                camera = CanvasMath.fitAll(state.frames, state.viewportWidth, state.viewportHeight)
+                    .copy(rotationDeg = state.camera.rotationDeg),
             )
         }
     }
@@ -327,7 +352,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 canvasMode = CanvasMode.Focus,
-                camera = CanvasMath.focusFrame(frame, state.viewportWidth, state.viewportHeight),
+                camera = CanvasMath.focusFrame(frame, state.viewportWidth, state.viewportHeight)
+                    .copy(rotationDeg = state.camera.rotationDeg),
             )
         }
     }
@@ -339,7 +365,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 canvasMode = CanvasMode.Focus,
-                camera = CanvasMath.focusFrame(frame, state.viewportWidth, state.viewportHeight),
+                camera = CanvasMath.focusFrame(frame, state.viewportWidth, state.viewportHeight)
+                    .copy(rotationDeg = state.camera.rotationDeg),
             )
         }
     }
@@ -699,8 +726,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val node = StickyNode(
             id = UUID.randomUUID().toString(),
-            x = state.camera.screenToWorldX(state.viewportWidth / 2f),
-            y = state.camera.screenToWorldY(state.viewportHeight / 2f),
+            x = state.camera.screenToWorld(state.viewportWidth / 2f, state.viewportHeight / 2f).x,
+            y = state.camera.screenToWorld(state.viewportWidth / 2f, state.viewportHeight / 2f).y,
             text = url,
             sourceUrl = url,
             category = CellCategory.CUSTOM_STUDIO.name,
@@ -713,8 +740,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val node = StickyNode(
             id = UUID.randomUUID().toString(),
-            x = state.camera.screenToWorldX(state.viewportWidth / 2f) + 40.0,
-            y = state.camera.screenToWorldY(state.viewportHeight / 2f) + 40.0,
+            x = state.camera.screenToWorld(state.viewportWidth / 2f, state.viewportHeight / 2f).x + 40.0,
+            y = state.camera.screenToWorld(state.viewportWidth / 2f, state.viewportHeight / 2f).y + 40.0,
             text = text.take(280),
             sourceUrl = sourceUrl,
         )
@@ -726,7 +753,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val trimmed = text.trim()
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             val camera = _uiState.value.camera
-            dropLink(trimmed, camera.screenToWorldX(_uiState.value.viewportWidth / 2f), camera.screenToWorldY(_uiState.value.viewportHeight / 2f), _uiState.value.selectedTabId)
+            val world = camera.screenToWorld(_uiState.value.viewportWidth / 2f, _uiState.value.viewportHeight / 2f)
+            dropLink(trimmed, world.x, world.y, _uiState.value.selectedTabId)
         } else if (trimmed.isNotBlank()) {
             dropQuote(trimmed, _uiState.value.selectedTab?.url.orEmpty())
         }
@@ -842,6 +870,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         store.saveLayers(state.layers)
         store.saveCircularRestyle(state.circularRestyle)
         store.saveOnionSkin(state.onionSkin)
+        store.saveCanvasRotation(state.camera.rotationDeg)
+        store.saveDefaultCircular(state.defaultCircular)
+        store.saveDockExpanded(state.dockExpanded)
+    }
+
+    fun toggleDock() {
+        val expanded = !_uiState.value.dockExpanded
+        _uiState.update { state ->
+            state.copy(
+                dockExpanded = expanded,
+                hudOrbs = if (expanded) HudLayout.expandDock(state.hudOrbs, state.viewportWidth, state.viewportHeight) else state.hudOrbs,
+            )
+        }
+        persistWorkspace()
+    }
+
+    fun toggleDefaultCircular() {
+        val circular = !_uiState.value.defaultCircular
+        _uiState.update { it.copy(defaultCircular = circular, statusMessage = if (circular) "New Cells start circular" else "New Cells start rounded-square") }
+        persistWorkspace()
     }
 
     override fun onCleared() {
@@ -862,7 +910,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 addressText = if (UrlResolver.isHome(url)) "" else url,
                 frames = it.frames + frame,
                 canvasMode = CanvasMode.Focus,
-                camera = CanvasMath.focusFrame(frame, it.viewportWidth, it.viewportHeight),
+                camera = CanvasMath.focusFrame(frame, it.viewportWidth, it.viewportHeight)
+                    .copy(rotationDeg = it.camera.rotationDeg),
                 edges = edges,
             )
         }
@@ -1045,6 +1094,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         id = UUID.randomUUID().toString(),
         title = if (privateTab) "Private Cell" else "New Cell",
         isPrivate = privateTab,
+        circular = _uiState.value.defaultCircular,
     )
 
     private fun BrowserTab.snapshot() = TabSnapshot(id, url, title, isPrivate)

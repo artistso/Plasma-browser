@@ -78,4 +78,14 @@ class CanvasMathTest {
         assertEquals(40f, camera.worldToScreenX(100_040.0), 0.001f)
         assertEquals(100_040.0, camera.screenToWorldX(40f), 0.001)
     }
+
+    @Test
+    fun rotationRoundTripsScreenAndWorldPoints() {
+        val camera = CameraState(scale = 1f, rotationDeg = 90f, pivotX = 200f, pivotY = 100f)
+        val screen = camera.worldToScreen(40.0, 20.0)
+        val world = camera.screenToWorld(screen.x.toFloat(), screen.y.toFloat())
+        assertEquals(40.0, world.x, 0.05)
+        assertEquals(20.0, world.y, 0.05)
+        assertEquals(0f, camera.rotateBy(270f).rotationDeg, 0.01f)
+    }
 }

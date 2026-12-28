@@ -31,6 +31,10 @@ fun SettingsPanel(
     onToggleRestyle: () -> Unit = {},
     onToggleOnion: () -> Unit = {},
     onToggleDesktop: () -> Unit = {},
+    defaultCircular: Boolean = true,
+    canvasRotation: Float = 0f,
+    onToggleDefaultCircular: () -> Unit = {},
+    onResetRotation: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val palette = LocalPlasmaPalette.current
@@ -54,6 +58,14 @@ fun SettingsPanel(
         TextButton(onClick = onToggleDesktop) { Text(if (desktopSite) "Desktop site on" else "Desktop site off") }
         TextButton(onClick = onToggleRestyle) { Text(if (circularRestyle) "Circular page restyle on" else "Circular page restyle off") }
         TextButton(onClick = onToggleOnion) { Text(if (onionSkin) "Onion skin on" else "Onion skin off") }
+        TextButton(onClick = onToggleDefaultCircular) {
+            Text(if (defaultCircular) "New Cells start circular" else "New Cells start rounded-square")
+        }
+        TextButton(onClick = onResetRotation) { Text("Reset canvas rotation (${canvasRotation.toInt()}°)") }
+        Text(
+            "Double-tap a Cell rim to switch that Cell between circle and rounded-square. Two-finger twist rotates the canvas like a drawing board. The dock stays compact until you expand it.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             "Circular restyle only rounds eligible buttons, inputs, cards, avatars, and badges. Canvas, video, WebGL, iframes, and blocked pages stay untouched and the change reverses without a reload.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,

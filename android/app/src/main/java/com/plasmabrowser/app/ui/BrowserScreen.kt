@@ -313,6 +313,7 @@ fun BrowserScreen(
             timelines = state.timelines,
             onPan = viewModel::panCamera,
             onZoom = viewModel::zoomCamera,
+            onRotate = viewModel::rotateCamera,
             onGestureSettled = viewModel::onGestureSettled,
             onStroke = viewModel::addStroke,
             onEraseAt = viewModel::eraseAt,
@@ -398,6 +399,9 @@ fun BrowserScreen(
             onScrubTimeline = viewModel::scrubTimeline,
             onStop = { webViews[state.selectedTabId]?.webView?.stopLoading() },
             onToggleAnnotate = viewModel::toggleAnnotateCells,
+            dockExpanded = state.dockExpanded,
+            onToggleDock = viewModel::toggleDock,
+            onResetRotation = viewModel::resetCanvasRotation,
         )
         if (state.sidePanel != SidePanel.None) {
             Box(
@@ -430,6 +434,10 @@ fun BrowserScreen(
                         onToggleRestyle = viewModel::toggleCircularRestyle,
                         onToggleOnion = viewModel::toggleOnionSkin,
                         onToggleDesktop = viewModel::toggleDesktopSite,
+                        defaultCircular = state.defaultCircular,
+                        canvasRotation = state.camera.rotationDeg,
+                        onToggleDefaultCircular = viewModel::toggleDefaultCircular,
+                        onResetRotation = viewModel::resetCanvasRotation,
                         onClose = viewModel::closeSidePanel,
                     )
                     SidePanel.Studio -> StudioPanel(

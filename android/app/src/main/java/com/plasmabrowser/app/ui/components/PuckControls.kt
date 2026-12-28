@@ -175,6 +175,9 @@ fun CanvasPucks(
     onReorderLayer: (String, Int) -> Unit,
     onScrubTimeline: (Int) -> Unit,
     onStop: () -> Unit,
+    dockExpanded: Boolean,
+    onToggleDock: () -> Unit,
+    onResetRotation: () -> Unit,
 ) {
     val palette = LocalPlasmaPalette.current
     val density = LocalDensity.current.density
@@ -208,6 +211,7 @@ fun CanvasPucks(
                 HudOrbId.DESKTOP -> if (q == RadialQuadrant.WEST) onToggleDesktop() else onReloadOrStop()
                 HudOrbId.STATUS -> if (q == RadialQuadrant.WEST) onHudSettled() else onOpenHistory()
                 HudOrbId.PANEL, HudOrbId.LIBRARY -> Unit
+                HudOrbId.DOCK -> if (q == RadialQuadrant.WEST) onResetRotation() else onToggleDock()
             }
         }
 
@@ -220,6 +224,7 @@ fun CanvasPucks(
             primary: () -> Unit,
         ) {
             val state = orb(id)
+            if (!HudLayout.isDockVisible(state, dockExpanded)) return
             FloatingGlassOrb(
                 orb = state,
                 glyph = glyph,
@@ -249,9 +254,10 @@ fun CanvasPucks(
         place(HudOrbId.RESTYLE, "◯", circularRestyle, palette.accentAlt, onToggleRestyle)
         place(HudOrbId.DESKTOP, if (desktopSite) "Desk" else "Mob", desktopSite, CellAmber, onToggleDesktop)
         place(HudOrbId.ADDRESS, "⌕", addressOpen, palette.accent, onToggleAddress)
+        place(HudOrbId.DOCK, if (dockExpanded) "◉" else "◎", dockExpanded, palette.accentAlt, onToggleDock)
 
         val radar = orb(HudOrbId.RADAR)
-        Box(
+        if (HudLayout.isDockVisible(radar, dockExpanded)) Box(
             modifier = Modifier.offset {
                 IntOffset((radar.x * density).roundToInt(), (radar.y * density).roundToInt())
             },
