@@ -9,6 +9,8 @@ import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.graphics.Outline
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -42,6 +44,7 @@ class PlasmaWebView(
 
     val webView: WebView = WebView(context)
     private var customView: View? = null
+    private var lensRound: Boolean? = null
     private var fontCss: String = FontFace.SANS.css
     private var textZoomPercent: Int = 100
     private var nerdType: Boolean = true
@@ -151,6 +154,21 @@ class PlasmaWebView(
 
     fun applyDesktopSite(enabled: Boolean, defaultUa: String) {
         webView.settings.userAgentString = if (enabled) UserAgents.DESKTOP else UserAgents.mobile(defaultUa)
+    }
+
+    /** Native clipping complements Compose clipping for AndroidView-backed pages. */
+    fun setLensViewport(round: Boolean) {
+        if (lensRound == round) return
+        lensRound = round
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                if (view.width <= 0 || view.height <= 0) return
+                if (round) outline.setOval(0, 0, view.width, view.height)
+                else outline.setRoundRect(0, 0, view.width, view.height, minOf(view.width, view.height) * 0.075f)
+            }
+        }
+        clipToOutline = true
+        invalidateOutline()
     }
 
     fun applyPrivate(isPrivate: Boolean) {

@@ -43,14 +43,13 @@ fun SettingsPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, color = palette.accent)
         TextButton(onClick = onClose) { Text("Close") }
-        Text("Plasma Browser 0.6.1-alpha", style = MaterialTheme.typography.bodyLarge)
+        Text("Plasma Browser 0.6.2 · Optical alpha", style = MaterialTheme.typography.bodyLarge)
         Text(
             "Cytoplasm canvas for Galaxy Tab S10+ and S12+. Every page is a circular Cell. Theme: $themeLabel. Nerd type overlays: ${if (nerdType) "on" else "off"}. Every orb and Cell starts unpinned: drag the center to move, drag the bottom quadrant to scale, and use the other labeled quadrants for distinct actions. Pin an orb to lock it. Keyboard: Ctrl+T new Cell, Ctrl+W close Cell, Ctrl+L address, Ctrl+R reload. Status stays on the canvas.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -58,12 +57,11 @@ fun SettingsPanel(
         TextButton(onClick = onToggleDesktop) { Text(if (desktopSite) "Desktop site on" else "Desktop site off") }
         TextButton(onClick = onToggleRestyle) { Text(if (circularRestyle) "Circular page restyle on" else "Circular page restyle off") }
         TextButton(onClick = onToggleOnion) { Text(if (onionSkin) "Onion skin on" else "Onion skin off") }
-        TextButton(onClick = onToggleDefaultCircular) {
-            Text(if (defaultCircular) "New Cells start circular" else "New Cells start rounded-square")
-        }
+        Text("All Cells use circular membranes. Focus opens a safe reading viewport inside the lens.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = onResetRotation) { Text("Reset canvas rotation (${canvasRotation.toInt()}°)") }
         Text(
-            "Double-tap a Cell rim to switch that Cell between circle and rounded-square. Two-finger twist rotates the canvas like a drawing board. The dock stays compact until you expand it.",
+            "Tap the east rim to focus, west to pin, north to close, and drag the south rim to scale. Long-press the rim to connect. Drag an unpinned rim to move the Cell; two-finger twist rotates the canvas.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(

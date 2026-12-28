@@ -161,7 +161,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             circularRestyle = circularRestyle,
             onionSkin = onionSkin,
             timelines = tabs.associate { it.id to HistoryTimeline.record(HistoryTimelineState(onionEnabled = onionSkin), it.url, it.title) },
-            defaultCircular = store.loadDefaultCircular(),
+            defaultCircular = true,
             dockExpanded = store.loadDockExpanded(),
             camera = CameraState(rotationDeg = store.loadCanvasRotation()),
         )
@@ -310,7 +310,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun resizeTab(tabId: String, worldDw: Double, worldDh: Double) {
-        val circular = _uiState.value.tabs.firstOrNull { it.id == tabId }?.circular != false
+        val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        val circular = true
         _uiState.update { state ->
             state.copy(frames = state.frames.map { if (it.tabId == tabId) it.scaledFromSouth(worldDw, worldDh, circular) else it })
         }
@@ -321,7 +322,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { state ->
             state.copy(
                 frames = state.frames.map { frame ->
-                    if (frame.tabId == tabId) OrbScaleMath.scaleAroundCenter(frame, scale, tab.circular) else frame
+                    if (frame.tabId == tabId) OrbScaleMath.scaleAroundCenter(frame.asRoundCell(), scale, true) else frame
                 },
             )
         }
@@ -451,7 +452,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleMembrane(tabId: String) {
-        updateTab(tabId) { it.copy(circular = !it.circular) }
+        // Membrane geometry is always circular. Double-tapping focuses the reader instead.
+        selectTab(tabId)
+        focusSelected()
     }
 
     fun onPageStarted(tabId: String, url: String) {
@@ -956,8 +959,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleDefaultCircular() {
-        val circular = !_uiState.value.defaultCircular
-        _uiState.update { it.copy(defaultCircular = circular, statusMessage = if (circular) "New Cells start circular" else "New Cells start rounded-square") }
+        _uiState.update { it.copy(defaultCircular = true, statusMessage = "All Cells use circular membranes") }
         persistWorkspace()
     }
 
@@ -1063,12 +1065,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 title = cell.title.ifBlank { "New Cell" },
                 url = cell.url.ifBlank { UrlResolver.HOME_URL },
                 category = runCatching { CellCategory.valueOf(cell.category) }.getOrDefault(CellCategory.WEB),
-                circular = cell.circular,
+                circular = true,
                 pinned = cell.pinned,
             )
         }
         val frames = snapshot.cells.map { cell ->
-            TabFrame(cell.id, cell.x, cell.y, cell.width, cell.height)
+            TabFrame(cell.id, cell.x, cell.y, cell.width, cell.height).asRoundCell()
         }
         return RestoredWorkspace(tabs.first(), tabs, frames)
     }
@@ -1166,7 +1168,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         id = UUID.randomUUID().toString(),
         title = if (privateTab) "Private Cell" else "New Cell",
         isPrivate = privateTab,
-        circular = _uiState.value.defaultCircular,
+        circular = true,
     )
 
     private fun BrowserTab.snapshot() = TabSnapshot(id, url, title, isPrivate)

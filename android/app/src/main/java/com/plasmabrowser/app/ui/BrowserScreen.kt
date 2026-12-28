@@ -8,6 +8,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -408,8 +409,10 @@ fun BrowserScreen(
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(36.dp))
-                    .background(palette.navy.copy(alpha = 0.94f)),
+                    .clip(RoundedCornerShape(72.dp))
+                    .background(palette.navy.copy(alpha = 0.90f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.34f), RoundedCornerShape(72.dp))
+                    .padding(horizontal = 14.dp, vertical = 25.dp),
             ) {
                 when (state.sidePanel) {
                     SidePanel.Engine -> EnginePanel(
@@ -501,8 +504,10 @@ fun BrowserScreen(
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(36.dp))
-                    .background(palette.navy.copy(alpha = 0.94f)),
+                    .clip(RoundedCornerShape(72.dp))
+                    .background(palette.navy.copy(alpha = 0.90f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.34f), RoundedCornerShape(72.dp))
+                    .padding(horizontal = 14.dp, vertical = 25.dp),
             ) {
                 LibraryDrawer(
                     pane = state.libraryPane!!,

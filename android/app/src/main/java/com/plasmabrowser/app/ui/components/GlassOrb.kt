@@ -28,6 +28,12 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +42,8 @@ import com.plasmabrowser.app.canvas.QuadrantMath
 import com.plasmabrowser.app.canvas.RadialQuadrant
 import com.plasmabrowser.app.hud.HudOrbState
 import com.plasmabrowser.app.hud.QuadrantActions
+import com.plasmabrowser.app.ui.liquid.drawGlassBody
+import com.plasmabrowser.app.ui.liquid.drawOpticalRim
 import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
 import com.plasmabrowser.app.ui.theme.ShareTechMonoFamily
 import kotlin.math.cos
@@ -53,105 +61,30 @@ fun GlassOrbFace(
     showQuadrants: Boolean,
     actions: QuadrantActions,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val palette = LocalPlasmaPalette.current
     val diameter = (64f * OrbScaleMath.clampOrbScale(scale)).dp
-    Box(modifier = modifier.size(diameter + 36.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.size(diameter + if (compact) 4.dp else 36.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(diameter)) {
             val r = size.minDimension / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.cytoplasm.copy(alpha = 0.62f),
-                        ring.copy(alpha = if (active) 0.38f else 0.18f),
-                        Color.White.copy(alpha = 0.08f),
-                    ),
-                    center = Offset(center.x + r * 0.08f, center.y + r * 0.22f),
-                    radius = r * 1.08f,
-                ),
-                radius = r,
-                center = center,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ring.copy(alpha = 0.0f),
-                        ring.copy(alpha = if (active) 0.34f else 0.20f),
-                        Color(0xFFFF8A6A).copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.22f),
-                    ),
-                    center = Offset(center.x - r * 0.12f, center.y - r * 0.08f),
-                    radius = r * 0.92f,
-                ),
-                radius = r * 0.86f,
-                center = Offset(center.x + r * 0.10f, center.y + r * 0.16f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        palette.navy.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.30f),
-                    ),
-                    center = center,
-                    radius = r,
-                ),
-                radius = r * 0.98f,
-                center = center,
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.62f),
-                radius = r * 0.16f,
-                center = Offset(center.x - r * 0.28f, center.y - r * 0.32f),
-            )
-            drawCircle(
-                color = ring.copy(alpha = 0.28f),
-                radius = r * 0.42f,
-                center = Offset(center.x + r * 0.18f, center.y + r * 0.22f),
-            )
-            drawArc(
-                color = Color.White.copy(alpha = 0.72f),
-                startAngle = 200f,
-                sweepAngle = 70f,
-                useCenter = false,
-                topLeft = Offset(center.x - r * 0.86f, center.y - r * 0.86f),
-                size = Size(r * 1.72f, r * 1.72f),
-                style = Stroke(width = 2.4f, cap = StrokeCap.Round),
-            )
-            drawCircle(
-                color = if (pinned) Color.White else ring.copy(alpha = 0.9f),
-                radius = r - 1.6f,
-                center = center,
-                style = Stroke(width = if (pinned) 3.4f else 2.1f),
-            )
-            if (showQuadrants) {
-                RadialQuadrant.entries.forEach { quadrant ->
-                    drawArc(
-                        color = if (quadrant.isScale) palette.accentAlt.copy(alpha = 0.85f) else ring.copy(alpha = 0.7f),
-                        startAngle = QuadrantMath.sweepStartDegrees(quadrant),
-                        sweepAngle = 86f,
-                        useCenter = false,
-                        topLeft = Offset(4f, 4f),
-                        size = Size(size.width - 8f, size.height - 8f),
-                        style = Stroke(width = 5.5f, cap = StrokeCap.Round),
-                    )
-                }
-            }
+            drawGlassBody(ring, palette.navy, center, r, active)
+            drawOpticalRim(ring, center, r, active, pinned, showQuadrants = showQuadrants)
+
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = glyph,
                 color = if (active) Color.White else palette.ink,
-                fontSize = (16f * scale).coerceIn(12f, 22f).sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = (19f * scale).coerceIn(14f, 24f).sp,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = if (pinned) "Pinned" else label,
                 color = palette.ink.copy(alpha = 0.92f),
-                fontSize = 9.sp,
-                fontFamily = ShareTechMonoFamily,
+                fontSize = (11f * scale).coerceIn(10f, 14f).sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
         }
@@ -175,7 +108,7 @@ private fun QuadrantLabels(actions: QuadrantActions, radius: Float) {
         Text(
             text = text,
             color = if (quadrant.isScale) palette.accentAlt else palette.ink,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             fontFamily = ShareTechMonoFamily,
             modifier = Modifier.offset {
                 IntOffset(
@@ -211,13 +144,24 @@ fun FloatingGlassOrb(
     Box(
         modifier = modifier
             .offset { IntOffset((orb.x * density).roundToInt(), (orb.y * density).roundToInt()) }
+            .semantics {
+                role = Role.Button
+                contentDescription = "$label${if (orb.pinned) ", pinned" else ""}"
+                onClick { onPrimary(); true }
+                customActions = listOf(
+                    CustomAccessibilityAction(actions.east) { onQuadrant(RadialQuadrant.EAST); true },
+                    CustomAccessibilityAction(actions.west) { onQuadrant(RadialQuadrant.WEST); true },
+                    CustomAccessibilityAction(actions.north) { onQuadrant(RadialQuadrant.NORTH); true },
+                )
+            }
             .pointerInput(orb.id, orb.pinned) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val start = down.position
-                    val orbRadius = minOf(size.width, size.height) / 2.4f
+                    val orbRadius = (64f * OrbScaleMath.clampOrbScale(orbState.value.scale) * density) / 2f
                     val hit = QuadrantMath.hit(start.x - center.x, start.y - center.y, orbRadius)
+                    if (hit.radius > orbRadius + 10f * density) return@awaitEachGesture
                     val startRadius = hit.radius.coerceAtLeast(1f)
                     val startScale = orbState.value.scale
                     var travel = 0f

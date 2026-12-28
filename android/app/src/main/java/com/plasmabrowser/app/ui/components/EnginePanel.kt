@@ -54,7 +54,6 @@ fun EnginePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(Slate)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),

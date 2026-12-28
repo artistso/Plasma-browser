@@ -23,14 +23,30 @@ class CanvasMathTest {
     }
 
     @Test
-    fun nextFramePlacesCellsOnACanvasGrid() {
+    fun nextFramePacksRoundCellsInOffsetRows() {
         val first = CanvasMath.nextFrame(emptyList(), "a")
         val second = CanvasMath.nextFrame(listOf(first), "b")
         val third = CanvasMath.nextFrame(listOf(first, second), "c")
         assertTrue(second.x > first.right)
         assertEquals(first.y, second.y, 0.001)
-        assertEquals(first.x, third.x, 0.001)
-        assertTrue(third.y > first.bottom)
+        assertTrue(third.x > first.x)
+        assertTrue(third.x < second.x)
+        assertTrue(third.y > first.y)
+        assertTrue(kotlin.math.hypot(third.centerX - first.centerX, third.centerY - first.centerY) > first.width)
+    }
+
+    @Test
+    fun legacyRectangularCellMigratesToTrueCircleWithoutMovingCenter() {
+        val old = TabFrame("legacy", 30.0, 90.0, 800.0, 600.0)
+        val round = old.asRoundCell()
+        assertEquals(round.width, round.height, 0.001)
+        assertEquals(old.centerX, round.centerX, 0.001)
+        assertEquals(old.centerY, round.centerY, 0.001)
+        assertNull(CanvasMath.hitFrame(listOf(round), CameraState(), round.x.toFloat() + 2f, round.y.toFloat() + 2f))
+        val scaled = round.scaledFromSouth(100.0, 100.0, true)
+        assertEquals(scaled.width, scaled.height, 0.001)
+        assertEquals(round.centerX, scaled.centerX, 0.001)
+        assertEquals(round.centerY, scaled.centerY, 0.001)
     }
 
     @Test
@@ -56,11 +72,13 @@ class CanvasMathTest {
 
     @Test
     fun hitTestingFindsCellsAndTitleRims() {
-        val frames = listOf(TabFrame("a", 80.0, 80.0, 400.0, 300.0))
+        val frames = listOf(TabFrame("a", 80.0, 80.0, 400.0, 400.0))
         val camera = CameraState()
-        assertNotNull(CanvasMath.hitFrame(frames, camera, 120f, 120f))
-        assertNotNull(CanvasMath.hitTitle(frames, camera, 120f, 90f))
-        assertNull(CanvasMath.hitTitle(frames, camera, 120f, 200f))
+        assertNotNull(CanvasMath.hitFrame(frames, camera, 280f, 280f))
+        assertNotNull(CanvasMath.hitTitle(frames, camera, 280f, 90f))
+        assertNotNull(CanvasMath.hitTitle(frames, camera, 280f, 470f))
+        assertNull(CanvasMath.hitTitle(frames, camera, 280f, 280f))
+        assertNull(CanvasMath.hitFrame(frames, camera, 85f, 85f))
         assertNull(CanvasMath.hitFrame(frames, camera, 10f, 10f))
     }
 

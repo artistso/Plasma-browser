@@ -14,6 +14,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -21,12 +23,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,6 +48,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -240,203 +248,170 @@ fun InfiniteCanvas(
                     val screenX = center.x.toFloat() - (frame.width * scale).toFloat() / 2f
                     val screenY = center.y.toFloat() - (frame.height * scale).toFloat() / 2f
                     val lod = scale < CameraState.LOD_SCALE
-                    val titleHeight = (TabFrame.TITLE_BAR * scale).toFloat().coerceAtLeast(28f)
+                    val diameter = (frame.width * scale).toFloat()
                     val timeline = timelines[tab.id]
-                    val onion = onionSkin && (timeline?.onionVisible == true || CanvasLayers.isVisible(layers, CanvasLayerId.ONION))
+                    val onion = onionSkin && timeline?.comparing == true && !interactive
+                    val rimFraction = TabFrame.RIM_INNER_FRACTION.toFloat()
                     PlasmaCellMembrane(
                         category = tab.category,
-                        circular = tab.circular,
-                        isStreamingOrLoading = tab.isLoading || tab.speaking,
+                        isStreamingOrLoading = tab.isLoading,
+                        progress = tab.progress,
                         selected = selected,
+                        pinned = tab.pinned,
                         modifier = Modifier
                             .offset {
-                                IntOffset(
-                                    (screenX * density).roundToInt(),
-                                    (screenY * density).roundToInt(),
+                                IntOffset((screenX * density).roundToInt(), (screenY * density).roundToInt())
+                            }
+                            .requiredSize(diameter.dp)
+                            .graphicsLayer { rotationZ = camera.rotationDeg }
+                            .semantics {
+                                contentDescription = "Cell: ${tab.title}"
+                                customActions = listOf(
+                                    CustomAccessibilityAction("Focus Cell") { onFocusTab(tab.id); true },
+                                    CustomAccessibilityAction(if (tab.pinned) "Unpin Cell" else "Pin Cell") { onToggleTabPin(tab.id); true },
+                                    CustomAccessibilityAction("Connect Cell") { onBeginConnect(tab.id); true },
+                                    CustomAccessibilityAction("Change Cell category") { onCycleCategory(tab.id); true },
+                                    CustomAccessibilityAction("Close Cell") { onCloseTab(tab.id); true },
                                 )
                             }
-                            .requiredSize((frame.width * scale).dp, (frame.height * scale).dp)
-                            .graphicsLayer { rotationZ = camera.rotationDeg },
-                    ) {
-                        Column(modifier = Modifier.fillMaxSize().background(palette.navy.copy(alpha = 0.92f))) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .requiredSize((frame.width * scale).dp, titleHeight.dp)
-                                    .background(tab.category.color.copy(alpha = if (selected) 0.28f else 0.12f))
-                                    .pointerInput(tab.id, tab.pinned) {
-                                        detectTapGestures(
-                                            onTap = { offset ->
-                                                val quadrant = QuadrantMath.quadrantOf(
-                                                    offset.x - size.width / 2f,
-                                                    offset.y - size.height / 2f,
-                                                )
-                                                when {
-                                                    connectingFromId != null -> onCompleteConnect(tab.id)
-                                                    quadrant == RadialQuadrant.EAST -> onFocusTab(tab.id)
-                                                    quadrant == RadialQuadrant.WEST -> onToggleTabPin(tab.id)
-                                                    quadrant == RadialQuadrant.NORTH -> onCloseTab(tab.id)
-                                                    else -> onSelectTab(tab.id)
-                                                }
-                                            },
-                                            onDoubleTap = { onToggleMembrane(tab.id) },
-                                            onLongPress = { onCycleCategory(tab.id) },
-                                        )
-                                    }
-                                    .pointerInput(tab.id, tab.pinned) {
-                                        detectDragGestures(
-                                            onDragEnd = { onSettleTabDrag(tab.id) },
-                                            onDrag = { change, drag ->
-                                                change.consume()
-                                                val live = cameraState.value
-                                                val localX = change.position.x - size.width / 2f
-                                                val localY = change.position.y - size.height / 2f
-                                                val quadrant = QuadrantMath.quadrantOf(localX, localY)
-                                                val worldDrag = CanvasMath.rotateDelta(drag.x / density, drag.y / density, -live.rotationDeg)
-                                                if (quadrant == RadialQuadrant.SOUTH) {
-                                                    onResizeTab(
-                                                        tab.id,
-                                                        (worldDrag.first / live.scale).toDouble(),
-                                                        (worldDrag.second / live.scale).toDouble(),
-                                                    )
-                                                } else if (!tab.pinned) {
-                                                    onMoveTab(
-                                                        tab.id,
-                                                        (worldDrag.first / live.scale).toDouble(),
-                                                        (worldDrag.second / live.scale).toDouble(),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                PlasmaCellTitle(
-                                    title = tab.title.ifBlank { "New Cell" },
-                                    accent = tab.category.color,
-                                    alt = palette.accentAlt,
-                                    scale = scale,
-                                    modifier = Modifier.align(Alignment.CenterStart).padding(end = 72.dp),
-                                )
-                                val tabActions = HudCatalog.tabActions(tab.pinned)
-                                Text(
-                                    text = if (tab.pinned) "Pinned · ${tabActions.east}/${tabActions.west}/${tabActions.north} · Scale south" else "${tabActions.east} · ${tabActions.west} · ${tabActions.north} · Scale south",
-                                    color = palette.ink,
-                                    fontSize = 9.sp,
-                                    modifier = Modifier.align(Alignment.BottomCenter),
-                                )
-                                IconButton(
-                                    onClick = { onBeginConnect(tab.id) },
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 72.dp),
-                                ) {
-                                    Text("◉", color = tab.category.color, fontSize = 16.sp)
-                                }
-                                IconButton(
-                                    onClick = { onToggleTabPin(tab.id) },
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 36.dp),
-                                ) {
-                                    Text(if (tab.pinned) "Unpin" else "Pin", color = IceBlue, fontSize = 10.sp)
-                                }
-                                IconButton(
-                                    onClick = { onCloseTab(tab.id) },
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Close Cell", tint = IceBlue)
-                                }
-                            }
-                            if (tab.isLoading) {
-                                LinearProgressIndicator(
-                                    progress = { tab.progress.coerceIn(0, 100) / 100f },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = tab.category.color,
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                if (lod) {
-                                    val snapshot = snapshots[tab.id]
-                                    if (snapshot != null) {
-                                        Image(
-                                            bitmap = snapshot.asImageBitmap(),
-                                            contentDescription = tab.title,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                    }
-                                    Text(
-                                        text = tab.title.ifBlank { "Cell" },
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .clip(CircleShape)
-                                            .background(tab.category.color.copy(alpha = 0.82f))
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    )
-                                } else {
-                                    AndroidView(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .pointerInput(tab.id, canvasMode) {
-                                                detectTapGestures(
-                                                    onTap = {
-                                                        if (connectingFromId != null) onCompleteConnect(tab.id)
-                                                        else if (canvasMode == CanvasMode.Overview) onFocusTab(tab.id)
-                                                        else onSelectTab(tab.id)
-                                                    },
-                                                    onDoubleTap = { onFocusTab(tab.id) },
-                                                )
-                                            },
-                                        factory = { holderFor(tab) },
-                                        update = { holder ->
-                                            if (holder.parent != null && holder.layoutParams == null) {
-                                                holder.layoutParams = ViewGroup.LayoutParams(
-                                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                                )
+                            .pointerInput(tab.id, tab.pinned, connectingFromId, selected, interactive) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    val pivot = Offset(size.width / 2f, size.height / 2f)
+                                    val radius = minOf(size.width, size.height) / 2f
+                                    val offset = down.position - pivot
+                                    if (interactive && kotlin.math.abs(offset.x) <= size.width * 0.35f &&
+                                        kotlin.math.abs(offset.y) <= size.height * 0.35f) return@awaitEachGesture
+                                    val hit = QuadrantMath.hit(offset.x, offset.y, radius, rimFraction)
+                                    if (!hit.onRim || hit.radius > radius) return@awaitEachGesture
+                                    down.consume()
+                                    var travel = 0f
+                                    var lastTime = down.uptimeMillis
+                                    var cancelled = false
+                                    var pressed: Boolean
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.count { it.pressed } > 1) { cancelled = true; break }
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        val delta = change.position - change.previousPosition
+                                        travel += delta.getDistance()
+                                        lastTime = change.uptimeMillis
+                                        if (change.pressed && travel > viewConfiguration.touchSlop) {
+                                            val live = cameraState.value
+                                            if (hit.quadrant == RadialQuadrant.SOUTH) {
+                                                // The south quadrant varies radius along its local vertical axis.
+                                                val diameterDelta = delta.y * 2f / density / live.scale
+                                                onResizeTab(tab.id, diameterDelta.toDouble(), diameterDelta.toDouble())
+                                            } else if (!tab.pinned) {
+                                                // Pointer coordinates are already in the rotated Cell's local space.
+                                                onMoveTab(tab.id, (delta.x / density / live.scale).toDouble(),
+                                                    (delta.y / density / live.scale).toDouble())
                                             }
-                                            holder.setInteractive(interactive)
-                                        },
-                                    )
-                                }
-                                if (onion) {
-                                    val snapshot = snapshots[tab.id]
-                                    if (snapshot != null) {
-                                        Image(
-                                            bitmap = snapshot.asImageBitmap(),
-                                            contentDescription = "Onion skin preview",
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                            alpha = timeline?.onionOpacity ?: 0.38f,
-                                        )
+                                        }
+                                        change.consume()
+                                        pressed = change.pressed
+                                    } while (pressed)
+                                    if (travel > viewConfiguration.touchSlop) onSettleTabDrag(tab.id)
+                                    if (!cancelled && travel <= viewConfiguration.touchSlop) {
+                                        if (connectingFromId != null) onCompleteConnect(tab.id)
+                                        else if (lastTime - down.uptimeMillis > 500L) onBeginConnect(tab.id)
+                                        else if (!selected) onFocusTab(tab.id)
+                                        else when (hit.quadrant) {
+                                            RadialQuadrant.EAST -> onFocusTab(tab.id)
+                                            RadialQuadrant.WEST -> onToggleTabPin(tab.id)
+                                            RadialQuadrant.NORTH -> onCloseTab(tab.id)
+                                            RadialQuadrant.SOUTH -> onSelectTab(tab.id)
+                                        }
                                     }
+                                }
+                            },
+                    ) {
+                        val snapshot = snapshots[tab.id]
+                        // The spread is a lens, not a collection of rectangular browser windows.
+                        // A focused site keeps its readable viewport within the inscribed safe area.
+                        Box(
+                            modifier = Modifier.align(Alignment.Center)
+                                .fillMaxSize(if (interactive) 0.70f else 0.93f)
+                                .clip(if (interactive) RoundedCornerShape(percent = 8) else CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!interactive && (snapshot != null || lod)) {
+                                if (snapshot != null) {
+                                    Image(snapshot.asImageBitmap(), contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 }
                                 Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .size(36.dp)
-                                        .padding(4.dp)
-                                        .clip(CircleShape)
-                                        .background(tab.category.color.copy(alpha = 0.9f))
-                                        .pointerInput(tab.id) {
-                                            detectDragGestures(
-                                                onDragEnd = { onSettleTabDrag(tab.id) },
-                                                onDrag = { change, drag ->
-                                                    change.consume()
-                                                    val live = cameraState.value
-                                                    val worldDrag = CanvasMath.rotateDelta(drag.x / density, drag.y / density, -live.rotationDeg)
-                                                    onResizeTab(
-                                                        tab.id,
-                                                        (worldDrag.first / live.scale).toDouble(),
-                                                        (worldDrag.second / live.scale).toDouble(),
-                                                    )
-                                                },
+                                    modifier = Modifier.fillMaxSize()
+                                        .background(Brush.verticalGradient(listOf(
+                                            palette.cytoplasm.copy(alpha = 0.10f), Color.Transparent,
+                                            palette.cytoplasm.copy(alpha = 0.70f))))
+                                        .pointerInput(tab.id, connectingFromId) {
+                                            detectTapGestures(
+                                                onTap = { if (connectingFromId != null) onCompleteConnect(tab.id) else onFocusTab(tab.id) },
+                                                onDoubleTap = { onFocusTab(tab.id) },
                                             )
                                         },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("Scale", color = Color.Black, fontSize = 8.sp)
+                                )
+                                if (lod || snapshot == null) {
+                                    Text(tab.title.ifBlank { "Cell" }, color = palette.ink,
+                                        fontWeight = FontWeight.Medium, fontSize = 12.sp,
+                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(16.dp))
+                                }
+                            } else {
+                                AndroidView(
+                                    modifier = Modifier.fillMaxSize()
+                                        .pointerInput(tab.id, canvasMode, interactive) {
+                                            if (!interactive) detectTapGestures(onTap = {
+                                                if (connectingFromId != null) onCompleteConnect(tab.id)
+                                                else onFocusTab(tab.id)
+                                            }, onDoubleTap = { onFocusTab(tab.id) })
+                                        },
+                                    factory = { holderFor(tab) },
+                                    update = { holder ->
+                                        holder.setLensViewport(round = !interactive)
+                                        holder.setInteractive(interactive)
+                                    },
+                                )
+                            }
+                            if (onion && snapshot != null) {
+                                Image(snapshot.asImageBitmap(), contentDescription = "Onion skin comparison",
+                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                                    alpha = timeline?.onionOpacity ?: 0.38f)
+                            }
+                        }
+                        if (!lod && diameter >= 180f) {
+                            val top = (diameter * 0.10f).dp
+                            Text(
+                                text = tab.title.ifBlank { "Cell" },
+                                color = palette.ink,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = (14f * scale).coerceIn(12f, 20f).sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.TopCenter)
+                                    .padding(top = top)
+                                    .widthIn(max = (diameter * 0.55f).dp)
+                                    .clip(CircleShape).background(palette.cytoplasm.copy(alpha = 0.82f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                            if (selected && diameter >= 260f) {
+                                val actionColor = palette.ink.copy(alpha = 0.90f)
+                                val edgePad = (diameter * 0.035f).dp
+                                Text("×", color = actionColor, fontSize = 16.sp,
+                                    modifier = Modifier.align(Alignment.TopCenter).padding(top = edgePad))
+                                Text(if (tab.pinned) "Unpin" else "Pin", color = actionColor, fontSize = 11.sp,
+                                    modifier = Modifier.align(Alignment.CenterStart).padding(start = edgePad))
+                                Text("Focus", color = actionColor, fontSize = 11.sp,
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = edgePad))
+                                Text("Scale", color = actionColor, fontSize = 11.sp,
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = edgePad))
+                                if (interactive && diameter >= 420f) {
+                                    TextButton(onClick = { onBeginConnect(tab.id) },
+                                        modifier = Modifier.align(Alignment.BottomCenter)
+                                            .padding(bottom = (diameter * 0.10f).dp)) {
+                                        Text("Connect", color = palette.ink, fontSize = 13.sp)
+                                    }
                                 }
                             }
                         }
@@ -477,38 +452,4 @@ fun InfiniteCanvas(
             )
         }
     }
-}
-
-@Composable
-private fun PlasmaCellTitle(
-    title: String,
-    accent: Color,
-    alt: Color,
-    scale: Float,
-    modifier: Modifier = Modifier,
-) {
-    val infinite = rememberInfiniteTransition(label = "cellTitle")
-    val shift by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
-        label = "titleShift",
-    )
-    Text(
-        text = title,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        style = TextStyle(
-            brush = Brush.linearGradient(
-                colors = listOf(accent, Color.White, alt, accent),
-                start = androidx.compose.ui.geometry.Offset(shift * 180f, 0f),
-                end = androidx.compose.ui.geometry.Offset(shift * 180f + 220f, 40f),
-            ),
-            fontFamily = OrbitronFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = (14f * scale).coerceIn(11f, 18f).sp,
-            letterSpacing = 0.8.sp,
-        ),
-        modifier = modifier,
-    )
 }

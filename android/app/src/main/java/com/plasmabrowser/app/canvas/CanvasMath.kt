@@ -112,11 +112,27 @@ data class TabFrame(
         )
     }
 
-    fun containsWorld(worldX: Double, worldY: Double): Boolean =
-        worldX >= x && worldX <= right && worldY >= y && worldY <= bottom
+    /** Preserve the centre of legacy rectangular Cells while migrating to a true circle. */
+    fun asRoundCell(): TabFrame {
+        val diameter = min(width.takeIf { it.isFinite() && it > 0.0 } ?: DEFAULT_WIDTH,
+            height.takeIf { it.isFinite() && it > 0.0 } ?: DEFAULT_HEIGHT).coerceIn(MIN_WIDTH, MAX_WIDTH)
+        val cx = centerX.takeIf { it.isFinite() } ?: ORIGIN + diameter / 2.0
+        val cy = centerY.takeIf { it.isFinite() } ?: ORIGIN + diameter / 2.0
+        return copy(x = cx - diameter / 2.0, y = cy - diameter / 2.0, width = diameter, height = diameter)
+    }
 
-    fun titleContainsWorld(worldX: Double, worldY: Double): Boolean =
-        containsWorld(worldX, worldY) && worldY <= y + TITLE_BAR
+    fun containsWorld(worldX: Double, worldY: Double): Boolean {
+        val dx = worldX - centerX
+        val dy = worldY - centerY
+        val r = min(width, height) / 2.0
+        return dx * dx + dy * dy <= r * r
+    }
+
+    fun titleContainsWorld(worldX: Double, worldY: Double): Boolean {
+        val r = min(width, height) / 2.0
+        val d = kotlin.math.hypot(worldX - centerX, worldY - centerY)
+        return d in (r * RIM_INNER_FRACTION)..r
+    }
 
     fun intersectsViewport(camera: CameraState, viewportWidth: Float, viewportHeight: Float, pad: Float = 80f): Boolean {
         val corners = listOf(
@@ -140,7 +156,8 @@ data class TabFrame(
         const val MAX_WIDTH = 2400.0
         const val MAX_HEIGHT = 2400.0
         const val GAP = 88.0
-        const val TITLE_BAR = 56.0
+        const val TITLE_BAR = 56.0 // legacy serialization/layout compatibility
+        const val RIM_INNER_FRACTION = 0.74
         const val ORIGIN = 80.0
         const val COLUMNS = 2
     }
@@ -151,14 +168,20 @@ object CanvasMath {
         if (existing.isEmpty()) {
             return TabFrame(tabId = tabId, x = TabFrame.ORIGIN, y = TabFrame.ORIGIN)
         }
-        val index = existing.size
-        val col = index % columns
-        val row = index / columns
-        return TabFrame(
-            tabId = tabId,
-            x = TabFrame.ORIGIN + col * (TabFrame.DEFAULT_WIDTH + TabFrame.GAP),
-            y = TabFrame.ORIGIN + row * (TabFrame.DEFAULT_HEIGHT + TabFrame.GAP),
-        )
+        // An offset packing rather than a square tiled grid. Avoid overlap even after a Cell is removed.
+        val stride = TabFrame.DEFAULT_WIDTH + TabFrame.GAP
+        val safeColumns = columns.coerceAtLeast(1)
+        for (index in 0..(existing.size + 256)) {
+            val row = index / safeColumns
+            val col = index % safeColumns
+            val candidate = TabFrame(tabId, TabFrame.ORIGIN + col * stride + if (row % 2 == 1) stride * 0.5 else 0.0,
+                TabFrame.ORIGIN + row * stride * 0.88)
+            if (existing.none { other ->
+                kotlin.math.hypot(other.centerX - candidate.centerX, other.centerY - candidate.centerY) <
+                    (min(other.width, other.height) + candidate.width) / 2 + TabFrame.GAP * 0.5
+            }) return candidate
+        }
+        return TabFrame(tabId, existing.maxOf { it.right } + stride, TabFrame.ORIGIN)
     }
 
     fun orbitalFrame(parent: TabFrame, tabId: String): TabFrame {

@@ -62,7 +62,6 @@ fun StudioPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -118,7 +117,6 @@ fun FontPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -150,7 +148,6 @@ fun ThemePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -200,7 +197,6 @@ fun ReadAloudPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -236,7 +232,6 @@ fun GooglePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,7 +262,6 @@ fun ForgePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
