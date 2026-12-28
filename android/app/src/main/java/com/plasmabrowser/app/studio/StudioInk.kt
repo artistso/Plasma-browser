@@ -138,7 +138,7 @@ fun StudioInkLayer(
                 onStrokesFinished = { finished: List<InkStroke> ->
                     val live = cameraState.value
                     finished.forEach { inkStroke ->
-                        if (!fingerDraw && inkStroke.inputs.toolType != InputToolType.STYLUS) return@forEach
+                        if (!fingerDraw && inkStroke.inputs.getToolType() != InputToolType.STYLUS) return@forEach
                         val points = sampleStroke(inkStroke, live, density)
                         if (points.size >= 2) {
                             onWorldStroke(
