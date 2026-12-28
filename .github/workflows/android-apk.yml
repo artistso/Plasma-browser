@@ -10,6 +10,18 @@ permissions:
   contents: read
 
 jobs:
+  reading-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check exact packaged JavaScript syntax
+        run: |
+          node --check android/app/src/main/assets/reading-flow-enter.js
+          node --check android/app/src/main/assets/reading-flow-exit.js
+      - name: Run offline synthetic browser checks
+        run: python3 tools/reading_flow/test_browser.py
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40

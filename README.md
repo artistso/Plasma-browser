@@ -8,6 +8,8 @@ The installable deliverable is the Android APK. The engine tree is included so t
 
 **Plasma IV 0.6.4 candidate:** DNA and RNA now meet in one APK build with the full circular browser. The integrated build contains a host-cross-compiled hello proof, not the on-device compiler. Tools → Forge → Run bundled hello proof is the explicit local device test. See [integration and acceptance](docs/PLASMA_IV.md).
 
+**0.6.5 Readable flow preview:** an explicit, native Settings action adapts semantic article line length and spacing in the selected, focused HTTPS Cell. It does not draw new cards, change controls, or persist across navigation. Sensitive or unsupported documents retain original rendering. See [scope, external review and acceptance](docs/READING_FLOW.md).
+
 ## Repository layout
 
 | Path | Role |
@@ -26,6 +28,7 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **UI:** plasma cytoplasm canvas (`#080C12`) with restrained optical rings, Copic marker themes, and readable system sans with technical display type. Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Control pucks are concave frosted glass orbs with subsurface-style depth, thin bubble rims, and specular shine. Every orb, Cell, address bubble, panel, radar, layers control, and timeline starts **unpinned**: drag an orb or an unpinned Cell rim to move it. Pin an orb to lock it; pin state persists. Each orb and tab uses a `2π` quadrant map: the **bottom quadrant scales**, and the other three quadrants run distinct labeled actions. Pinch to zoom and drag empty space to pan. Cells stay circular. Status stays on the canvas; the browser does not raise toaster pop-ups.
 - **Layers and timeline:** canvas layers cover cytoplasm, studio ink, synapses, web Cells, annotation, onion skin, and HUD orbs. The timeline orb scrubs a Cell's navigation history. Onion skin shows a translucent snapshot while dragging or comparing.
 - **Dock and rotation:** a compact circular dock keeps Back, Address, New Cell, and Tools close. Expand the dock to fan the remaining orbs. Two-finger twist rotates the canvas to any angle; Settings or the dock's Upright action resets it. New and restored Cells use true circular membranes.
+- **Readable flow (preview):** Settings → Adapt selected Cell, for narrowly eligible reading pages. Use Return to original page, leave focus, or navigate to restore original rendering. It is separate from circular restyle; no arbitrary page-to-circle conversion.
 - **Circular restyle:** optional, off by default. When enabled, eligible page buttons, inputs, cards, avatars, and badges get a gentle pill/circle restyle. Canvas, video, WebGL, iframes, and blocked pages are left alone, and the restyle reverses without a reload.
 - **Themes:** Chrono Plasma, Pumpkin Patch, Fiona's Apples, Earth Bugs, Glass Horizon, and Copic Bench. Changing a theme recolors the cytoplasm, puck rings, and the drawing Copic bench.
 - **Failed navigation:** network failures in the main frame show a native dark Cell with the failed destination and Retry for HTTP(S); failed loads are not added to successful page history. TLS exceptions are never offered. The internal home alias resolves to the local page.

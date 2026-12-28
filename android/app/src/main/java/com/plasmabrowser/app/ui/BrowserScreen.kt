@@ -50,6 +50,7 @@ import com.plasmabrowser.app.browser.CanvasMode
 import com.plasmabrowser.app.browser.LibraryPane
 import com.plasmabrowser.app.browser.NavigationFailure
 import com.plasmabrowser.app.browser.PlasmaWebView
+import com.plasmabrowser.app.browser.ReadingFlow
 import com.plasmabrowser.app.browser.SidePanel
 import com.plasmabrowser.app.browser.UrlResolver
 import com.plasmabrowser.app.google.GoogleHub
@@ -235,6 +236,16 @@ fun BrowserScreen(
             webViews.remove(id)?.destroyWebView()
         }
         state.tabs.forEach { holderFor(it) }
+    }
+
+    // Only one focused document can have an opt-in preview. A hidden holder's
+    // inactive token is a no-op: never inject into other (including private) tabs.
+    LaunchedEffect(state.selectedTabId, state.canvasMode, state.studioActive) {
+        webViews.forEach { (id, holder) ->
+            if (id != state.selectedTabId || state.canvasMode != CanvasMode.Focus || state.studioActive) {
+                holder.leaveReadingFlow()
+            }
+        }
     }
 
     LaunchedEffect(state.fontFace, state.fontZoom, state.themeId, state.nerdType, state.circularRestyle, state.tabs.map { it.id }) {
@@ -443,6 +454,29 @@ fun BrowserScreen(
                         onionSkin = state.onionSkin,
                         desktopSite = selected?.desktopSite == true,
                         onToggleRestyle = viewModel::toggleCircularRestyle,
+                        readingFlowAvailable = state.canvasMode == CanvasMode.Focus && !state.studioActive &&
+                            selected?.let { !it.isPrivate && !it.isLoading && it.navigationFailure == null && ReadingFlow.allowsUrl(it.url) } == true,
+                        onEnterReadingFlow = {
+                            val current = viewModel.uiState.value
+                            val tab = current.selectedTab
+                            val holder = tab?.let { webViews[it.id] }
+                            if (tab != null && holder != null && !tab.isPrivate && !tab.isLoading &&
+                                tab.navigationFailure == null && current.canvasMode == CanvasMode.Focus && !current.studioActive) {
+                                viewModel.closeSidePanel()
+                                holder.enterReadingFlow(tab.url) { applied ->
+                                    if (viewModel.uiState.value.selectedTabId == tab.id) {
+                                        viewModel.setReadingFlowStatus(applied)
+                                    }
+                                }
+                            }
+                        },
+                        onExitReadingFlow = {
+                            val tab = viewModel.uiState.value.selectedTab
+                            if (tab != null && !tab.isPrivate) {
+                                webViews[tab.id]?.leaveReadingFlow()
+                                viewModel.closeSidePanel()
+                            }
+                        },
                         onToggleOnion = viewModel::toggleOnionSkin,
                         onToggleDesktop = viewModel::toggleDesktopSite,
                         defaultCircular = state.defaultCircular,

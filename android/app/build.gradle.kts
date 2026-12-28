@@ -14,8 +14,8 @@ android {
         applicationId = "com.plasmabrowser.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.6.4-plasma-iv-alpha"
+        versionCode = 11
+        versionName = "0.6.5-reading-flow-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")

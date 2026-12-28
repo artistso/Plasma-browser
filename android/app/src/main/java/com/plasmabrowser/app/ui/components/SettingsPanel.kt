@@ -29,6 +29,9 @@ fun SettingsPanel(
     onionSkin: Boolean = true,
     desktopSite: Boolean = false,
     onToggleRestyle: () -> Unit = {},
+    readingFlowAvailable: Boolean = false,
+    onEnterReadingFlow: () -> Unit = {},
+    onExitReadingFlow: () -> Unit = {},
     onToggleOnion: () -> Unit = {},
     onToggleDesktop: () -> Unit = {},
     defaultCircular: Boolean = true,
@@ -49,13 +52,18 @@ fun SettingsPanel(
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, color = palette.accent)
         TextButton(onClick = onClose) { Text("Close") }
-        Text("Plasma Browser 0.6.2 · Optical alpha", style = MaterialTheme.typography.bodyLarge)
+        Text("Plasma IV · Readable flow alpha", style = MaterialTheme.typography.bodyLarge)
         Text(
             "Cytoplasm canvas for Galaxy Tab S10+ and S12+. Every page is a circular Cell. Theme: $themeLabel. Nerd type overlays: ${if (nerdType) "on" else "off"}. Every orb and Cell starts unpinned: drag the center to move, drag the bottom quadrant to scale, and use the other labeled quadrants for distinct actions. Pin an orb to lock it. Keyboard: Ctrl+T new Cell, Ctrl+W close Cell, Ctrl+L address, Ctrl+R reload. Status stays on the canvas.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(onClick = onToggleDesktop) { Text(if (desktopSite) "Desktop site on" else "Desktop site off") }
         TextButton(onClick = onToggleRestyle) { Text(if (circularRestyle) "Circular page restyle on" else "Circular page restyle off") }
+        Text("Readable flow · preview", style = MaterialTheme.typography.titleMedium, color = palette.accent)
+        Text("Use conventional text lines within the circular Cell. Only the selected, focused HTTPS document is adapted. Forms, embedded pages, authentication and payment-like addresses are excluded. Leaving the Cell or navigating returns to the original.",
+            color = palette.muted)
+        TextButton(onClick = onEnterReadingFlow, enabled = readingFlowAvailable) { Text("Adapt selected Cell") }
+        TextButton(onClick = onExitReadingFlow) { Text("Return to original page") }
         TextButton(onClick = onToggleOnion) { Text(if (onionSkin) "Onion skin on" else "Onion skin off") }
         Text("All Cells use circular membranes. Focus opens a safe reading viewport inside the lens.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)

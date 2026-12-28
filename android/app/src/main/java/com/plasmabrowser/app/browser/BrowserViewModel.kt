@@ -680,6 +680,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         store.saveHistory(emptyList())
     }
 
+    fun setReadingFlowStatus(applied: Boolean) {
+        _uiState.update { it.copy(statusMessage = if (applied)
+            "Readable flow applied to this document" else
+            "Readable flow unavailable; original page unchanged") }
+    }
+
     fun consumeStatus() {
         _uiState.update { it.copy(statusMessage = null) }
     }

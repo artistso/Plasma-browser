@@ -21,6 +21,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import java.util.UUID
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -48,6 +49,13 @@ class PlasmaWebView(
 
     val webView: WebView = WebView(context)
     private val navigation = MainFrameNavigation()
+    private var webViewDestroyed = false
+    private var privateCell = false
+    private var interactiveCell = false
+    private var readingToken: String? = null
+    private var readingUrl: String? = null
+    private val readingEntry by lazy { readAssetText("reading-flow-enter.js") }
+    private val readingExit by lazy { readAssetText("reading-flow-exit.js") }
     private var customView: View? = null
     private var lensRound: Boolean? = null
     private var fontCss: String = FontFace.SANS.css
@@ -111,7 +119,12 @@ class PlasmaWebView(
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                leaveReadingFlow()
                 if (navigation.started(url)) callbacks.onPageStarted(tabId, UrlResolver.canonicalUrl(url))
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (readingToken != null && (isReload || url != readingUrl)) leaveReadingFlow()
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -151,6 +164,7 @@ class PlasmaWebView(
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null || callback == null) return
+                leaveReadingFlow()
                 customView = view
                 callbacks.onShowCustomView(view, callback)
             }
@@ -178,6 +192,7 @@ class PlasmaWebView(
     }
 
     private fun publishFailure(view: WebView, failure: NavigationFailure) {
+        leaveReadingFlow()
         callbacks.onPageError(tabId, failure, view.canGoBack(), view.canGoForward())
     }
 
@@ -201,6 +216,8 @@ class PlasmaWebView(
     }
 
     fun applyPrivate(isPrivate: Boolean) {
+        if (isPrivate) leaveReadingFlow()
+        privateCell = isPrivate
         webView.settings.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         webView.settings.saveFormData = !isPrivate
     }
@@ -230,6 +247,8 @@ class PlasmaWebView(
     }
 
     fun setInteractive(enabled: Boolean) {
+        interactiveCell = enabled
+        if (!enabled) leaveReadingFlow()
         webView.isEnabled = enabled
         webView.isClickable = enabled
         webView.isFocusable = enabled
@@ -238,6 +257,7 @@ class PlasmaWebView(
     }
 
     fun load(url: String) {
+        leaveReadingFlow()
         navigation.begin(url)
         if (UrlResolver.isHome(url)) {
             webView.loadDataWithBaseURL(UrlResolver.HOME_BASE_URL, HomePage.html, "text/html", "utf-8", UrlResolver.HOME_URL)
@@ -247,11 +267,13 @@ class PlasmaWebView(
     }
 
     fun loadHtml(html: String, baseUrl: String = "https://plasma.browser/engine") {
+        leaveReadingFlow()
         navigation.begin(baseUrl)
         webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
     fun reload() {
+        leaveReadingFlow()
         val failure = navigation.failure
         if (failure != null) {
             if (failure.canRetry) load(failure.url)
@@ -261,6 +283,43 @@ class PlasmaWebView(
             webView.reload()
         }
     }
+
+    /** Only a user's explicit native command on a focused, ordinary Cell reaches this method. */
+    fun enterReadingFlow(expectedUrl: String, callback: (Boolean) -> Unit) {
+        if (webViewDestroyed || privateCell || !interactiveCell || customView != null || navigation.failure != null ||
+            webView.url != expectedUrl || !ReadingFlow.allowsUrl(expectedUrl) ||
+            readingEntry.isBlank() || readingExit.isBlank()) {
+            callback(false)
+            return
+        }
+        leaveReadingFlow()
+        val token = UUID.randomUUID().toString().replace("-", "")
+        readingToken = token
+        readingUrl = expectedUrl
+        webView.evaluateJavascript(ReadingFlow.enterScript(readingEntry, token, expectedUrl)) { result ->
+            val valid = !webViewDestroyed && readingToken == token && !privateCell && interactiveCell &&
+                webView.url == expectedUrl && ReadingFlow.wasApplied(result)
+            if (!valid) {
+                // A pending enter may complete just after native navigation/focus changed.
+                // Cleanup uses only this instance's random markers, never page-owned IDs.
+                if (readingToken == token) leaveReadingFlow()
+                else if (!webViewDestroyed && !privateCell && webView.url == expectedUrl) {
+                    webView.evaluateJavascript(ReadingFlow.exitScript(readingExit, token), null)
+                }
+            }
+            callback(valid)
+        }
+    }
+
+    fun leaveReadingFlow() {
+        val token = readingToken ?: return
+        readingToken = null
+        readingUrl = null
+        if (!webViewDestroyed && !privateCell) webView.evaluateJavascript(ReadingFlow.exitScript(readingExit, token), null)
+    }
+
+    private fun readAssetText(path: String): String =
+        runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
 
     fun captureText(callback: (String?) -> Unit) {
         if (navigation.failure != null) { callback(null); return }
@@ -323,6 +382,8 @@ class PlasmaWebView(
     }
 
     fun destroyWebView() {
+        leaveReadingFlow()
+        webViewDestroyed = true
         webView.stopLoading()
         webView.loadUrl("about:blank")
         (webView.parent as? ViewGroup)?.removeView(webView)
