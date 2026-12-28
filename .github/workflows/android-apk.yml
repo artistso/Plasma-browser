@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: artistso/Blood-DNA
-          ref: 6027516486814a793c0be17572b9ea250c70b68b
+          ref: 868f97de728c09816c1563de6e7eca8052763163
           path: .iv-dna
           persist-credentials: false
 
@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: artistso/Blood-RNA
-          ref: 56b3939f8b712ce26804766b0a495d633ad9558c
+          ref: 4e7deb308896fcaf5f4f59b63d909a589856f9b1
           path: .iv-rna
           persist-credentials: false
 
@@ -113,12 +113,15 @@ jobs:
           test -s "$APK"
           python3 - <<'PY'
           import zipfile
+          from pathlib import Path
           apk = "app/build/outputs/apk/debug/app-debug.apk"
           with zipfile.ZipFile(apk) as z:
               assert z.testzip() is None
               names = z.namelist()
               assert "AndroidManifest.xml" in names
               assert any(n.endswith(".dex") for n in names)
+              for asset in ("reading-flow-enter.js", "reading-flow-exit.js"):
+                  assert z.read("assets/" + asset) == Path("app/src/main/assets/" + asset).read_bytes()
           print("APK structure ok")
           PY
 

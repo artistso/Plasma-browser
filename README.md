@@ -6,9 +6,9 @@ The installable deliverable is the Android APK. The engine tree is included so t
 
 **0.6.3-cytoplasmic-alpha:** native network failure Cells and compact Font Cell layered on the 0.6.2 optical glass design and 0.6.1 security hardening. Ordinary pages still use Android WebView. Private Cells are paused until isolated ephemeral profiles are proven. The separate Blood Browser engine is experimental and unaudited; never use it for logins, secrets or sensitive pages. See [hardening and hardware acceptance](docs/HARDENING.md).
 
-**Plasma IV 0.6.4 candidate:** DNA and RNA now meet in one APK build with the full circular browser. The integrated build contains a host-cross-compiled hello proof, not the on-device compiler. Tools → Forge → Run bundled hello proof is the explicit local device test. See [integration and acceptance](docs/PLASMA_IV.md).
+**Plasma IV 0.6.6 candidate:** DNA and RNA now meet in one APK build with the full circular browser. The integrated build contains a host-cross-compiled hello proof, not the on-device compiler. Tools → Forge → Run bundled hello proof is the explicit local device test. See [integration and acceptance](docs/PLASMA_IV.md).
 
-**0.6.5 Readable flow preview:** an explicit, native Settings action adapts semantic article line length and spacing in the selected, focused HTTPS Cell. It does not draw new cards, change controls, or persist across navigation. Sensitive or unsupported documents retain original rendering. See [scope, external review and acceptance](docs/READING_FLOW.md).
+**0.6.6 Readable flow preview:** an explicit, native Settings action adapts semantic article line length and spacing in the selected, focused HTTPS Cell. It does not draw new cards, change controls, or persist across navigation. Sensitive or unsupported documents retain original rendering. See [scope, external review and acceptance](docs/READING_FLOW.md).
 
 ## Repository layout
 

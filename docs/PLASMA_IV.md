@@ -25,4 +25,6 @@ Renderer/API boundary: ordinary sites use Android WebView. The separately import
 
 Credit: [Anomaly/Blood](https://github.com/anomalyco/blood), [Context.dev/Blood Browser](https://github.com/context-dot-dev/blood-browser), [Blood-DNA](https://github.com/artistso/Blood-DNA), [Blood-RNA](https://github.com/artistso/Blood-RNA). MIT and third-party notices travel in both source and the integrated APK. No paid service required, no distribution promises until device validation.
 
-Pinned source: DNA `6027516486814a793c0be17572b9ea250c70b68b`; RNA `56b3939f8b712ce26804766b0a495d633ad9558c`. CI compares the vendored runtime source with that pinned checkout before assembly.
+Pinned source: DNA `868f97de728c09816c1563de6e7eca8052763163`; RNA `4e7deb308896fcaf5f4f59b63d909a589856f9b1`. CI compares the vendored runtime source with that pinned checkout before assembly.
+
+Verifier parity update: the producer and consumer now enforce a common 16 MiB, 1,024-program-header v1 bound, bounded segments and file-backed executable entry. The earlier proof binary is reproduced byte-identically.

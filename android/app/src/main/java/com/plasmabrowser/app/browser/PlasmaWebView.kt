@@ -286,7 +286,8 @@ class PlasmaWebView(
 
     /** Only a user's explicit native command on a focused, ordinary Cell reaches this method. */
     fun enterReadingFlow(expectedUrl: String, callback: (Boolean) -> Unit) {
-        if (webViewDestroyed || privateCell || !interactiveCell || customView != null || navigation.failure != null ||
+        if (webViewDestroyed || privateCell || !interactiveCell || !isAttachedToWindow || !webView.isShown ||
+            customView != null || navigation.failure != null ||
             webView.url != expectedUrl || !ReadingFlow.allowsUrl(expectedUrl) ||
             readingEntry.isBlank() || readingExit.isBlank()) {
             callback(false)
@@ -298,6 +299,7 @@ class PlasmaWebView(
         readingUrl = expectedUrl
         webView.evaluateJavascript(ReadingFlow.enterScript(readingEntry, token, expectedUrl)) { result ->
             val valid = !webViewDestroyed && readingToken == token && !privateCell && interactiveCell &&
+                isAttachedToWindow && webView.isShown &&
                 webView.url == expectedUrl && ReadingFlow.wasApplied(result)
             if (!valid) {
                 // A pending enter may complete just after native navigation/focus changed.
@@ -316,6 +318,11 @@ class PlasmaWebView(
         readingToken = null
         readingUrl = null
         if (!webViewDestroyed && !privateCell) webView.evaluateJavascript(ReadingFlow.exitScript(readingExit, token), null)
+    }
+
+    override fun onDetachedFromWindow() {
+        leaveReadingFlow()
+        super.onDetachedFromWindow()
     }
 
     private fun readAssetText(path: String): String =
