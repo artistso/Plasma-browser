@@ -168,7 +168,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         registry = PlasmaModuleRegistry(
             tabs = object : TabHost {
                 override fun currentTab(): TabSnapshot? = selectedSnapshot()
-                override fun tabs(): List<TabSnapshot> = _uiState.value.tabs.map { it.snapshot() }
+                override fun tabs(): List<TabSnapshot> = _uiState.value.tabs.filterNot { it.isPrivate }.map { it.snapshot() }
                 override fun openTab(url: String, privateTab: Boolean) {
                     this@BrowserViewModel.openTab(url, privateTab)
                 }
@@ -192,6 +192,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 override fun loadUrl(tabId: String, url: String) {
+                    val tab = _uiState.value.tabs.firstOrNull { it.id == tabId }
+                    if (!PrivacyPolicy.canModuleNavigate(tab, url)) return
                     loadUrlHandler?.invoke(tabId, url)
                 }
             },

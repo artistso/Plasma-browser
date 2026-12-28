@@ -23,7 +23,7 @@ class EngineSecurityTest {
 
     @Test fun publicHttpsPageOnlyAndFragmentsAreNotExported() {
         assertEquals("https://example.com/doc?q=x", EngineSecurity.publicSource("https://example.com/doc?q=x#token"))
-        listOf("http://example.com", "data:text/html,test", "file:///sdcard/private", "https://user:password@example.com", "https://127.0.0.1", "https://localhost", "https://foo.local", "https://[::1]", "about:blank").forEach {
+        listOf("http://example.com", "data:text/html,test", "file:///sdcard/private", "https://user:password@example.com", "https://127.0.0.1", "https://0x7f.0.0.1", "https://localhost", "https://foo.local", "https://[::1]", "about:blank").forEach {
             assertThrows("accepted $it", IllegalArgumentException::class.java) { EngineSecurity.publicSource(it) }
         }
     }

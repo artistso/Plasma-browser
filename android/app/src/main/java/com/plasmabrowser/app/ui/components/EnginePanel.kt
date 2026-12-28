@@ -68,12 +68,12 @@ fun EnginePanel(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = host, onValueChange = { if (host != it) token = ""; host = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = port, onValueChange = { val digits = it.filter(Char::isDigit); if (port != digits) token = ""; port = digits }, label = { Text("Port") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Bearer token (session only)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("HTTPS", modifier = Modifier.weight(1f))
-            Switch(checked = https, onCheckedChange = { https = it })
+            Switch(checked = https, onCheckedChange = { if (https != it) token = ""; https = it })
         }
         Button(
             onClick = {

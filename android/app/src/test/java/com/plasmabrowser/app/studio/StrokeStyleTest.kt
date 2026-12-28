@@ -12,6 +12,13 @@ class StrokeStyleTest {
         assertEquals(color.toArgb(), StrokeStyle.color(StrokeStyle.pack(color)).toArgb())
         assertEquals(color.toArgb(), StrokeStyle.color(color.value.toLong()).toArgb())
     }
+    @Test fun signedArgbAndTransparentColorsArePreserved() {
+        assertEquals(0xff000000L, StrokeStyle.normalize(0xff000000.toInt().toLong()))
+        assertEquals(0xffffffffL, StrokeStyle.normalize(-1L))
+        assertEquals(0L, StrokeStyle.normalize(0L))
+        assertEquals(Color.Black.toArgb(), StrokeStyle.color(Color.Black.value.toLong()).toArgb())
+    }
+
     @Test fun pressureChangesWidthAndClampsInvalidValues() {
         assertEquals(0.25f, StrokeStyle.pressureFactor(0f), 0.001f)
         assertEquals(1f, StrokeStyle.pressureFactor(1f), 0.001f)

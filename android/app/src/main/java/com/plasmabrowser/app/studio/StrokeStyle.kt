@@ -8,7 +8,7 @@ object StrokeStyle {
     fun pack(color: Color): Long = color.toArgb().toLong() and 0xffffffffL
 
     fun normalize(raw: Long): Long =
-        if ((raw ushr 32) != 0L) raw ushr 32 else raw and 0xffffffffL
+        if (raw in Int.MIN_VALUE.toLong()..0xffffffffL) raw and 0xffffffffL else raw ushr 32
 
     fun color(raw: Long): Color = Color(normalize(raw))
 

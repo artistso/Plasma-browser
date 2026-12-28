@@ -36,8 +36,10 @@ object EngineSecurity {
             "Engine jobs require a public HTTPS page URL with no embedded credentials."
         }
         val host = uri.host.lowercase().trimEnd('.')
+        val tld = host.substringAfterLast('.')
+        val dnsSuffix = tld.matches(Regex("[a-z]{2,63}|xn--[a-z0-9-]{2,59}"))
         require(host.contains('.') && !host.endsWith(".local") && !host.endsWith(".localhost") &&
-            !host.endsWith(".internal") && !host.endsWith(".lan") && host.any { it in 'a'..'z' } &&
+            !host.endsWith(".internal") && !host.endsWith(".lan") && dnsSuffix &&
             ':' !in host) { "Engine jobs require a public DNS hostname; local and literal IP URLs are blocked." }
         // This is only a client-side check, not a server-side DNS or SSRF sandbox.
         // URL fragments can contain authentication tokens and do not affect HTTP retrieval.
