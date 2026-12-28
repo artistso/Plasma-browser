@@ -14,8 +14,8 @@ android {
         applicationId = "com.plasmabrowser.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.6.3-cytoplasmic-alpha"
+        versionCode = 10
+        versionName = "0.6.4-plasma-iv-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -51,7 +51,17 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("main") {
+        assets.srcDir("build/generated/plasmaIv/assets")
+        jniLibs.srcDir("build/generated/plasmaIv/jniLibs")
+    }
+
     packaging {
+        // The trusted PIE must be extracted to nativeLibraryDir and remain byte-identical.
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libblood_program.so"
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
