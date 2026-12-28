@@ -16,84 +16,68 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plasmabrowser.app.browser.BrowserTab
+import com.plasmabrowser.app.browser.CanvasLayerState
 import com.plasmabrowser.app.browser.CanvasMode
 import com.plasmabrowser.app.browser.CustomPuck
+import com.plasmabrowser.app.browser.HistoryTimelineState
 import com.plasmabrowser.app.browser.UrlResolver
 import com.plasmabrowser.app.canvas.CameraState
+import com.plasmabrowser.app.canvas.RadialQuadrant
 import com.plasmabrowser.app.canvas.TabFrame
-import com.plasmabrowser.app.ui.liquid.liquidPuckCluster
+import com.plasmabrowser.app.hud.HudCatalog
+import com.plasmabrowser.app.hud.HudLayout
+import com.plasmabrowser.app.hud.HudOrbId
+import com.plasmabrowser.app.hud.HudOrbState
 import com.plasmabrowser.app.ui.theme.CellAmber
 import com.plasmabrowser.app.ui.theme.CellEmerald
 import com.plasmabrowser.app.ui.theme.CellMagenta
 import com.plasmabrowser.app.ui.theme.CellViolet
 import com.plasmabrowser.app.ui.theme.CopicSwatch
-import com.plasmabrowser.app.ui.theme.IceBlue
 import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
-import com.plasmabrowser.app.ui.theme.Navy
-import com.plasmabrowser.app.ui.theme.NavyRaised
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 @Composable
 fun Puck(
-    icon: ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     active: Boolean = false,
     ring: Color? = null,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalPlasmaPalette.current
-    val resolved = ring ?: palette.accent
-    Box(
-        modifier = modifier
-            .size(58.dp)
-            .shadow(12.dp, CircleShape)
-            .clip(CircleShape)
-            .background(if (active) resolved.copy(alpha = 0.92f) else palette.navyRaised)
-            .border(2.dp, if (active) Color.White else resolved.copy(alpha = 0.7f), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = if (active) Color.Black else palette.ink)
+    Box(modifier = modifier.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        GlassOrbFace(
+            glyph = contentDescription.take(1),
+            label = contentDescription,
+            active = active,
+            pinned = false,
+            ring = ring ?: LocalPlasmaPalette.current.accent,
+            scale = 1f,
+            showQuadrants = false,
+            actions = HudCatalog.actionsFor(HudOrbId.TOOLS),
+        )
     }
 }
 
@@ -105,19 +89,17 @@ fun GlyphPuck(
     active: Boolean = false,
     ring: Color? = null,
 ) {
-    val palette = LocalPlasmaPalette.current
-    val resolved = ring ?: palette.accent
-    Box(
-        modifier = Modifier
-            .size(58.dp)
-            .shadow(12.dp, CircleShape)
-            .clip(CircleShape)
-            .background(if (active) resolved.copy(alpha = 0.92f) else palette.navyRaised)
-            .border(2.dp, resolved.copy(alpha = 0.75f), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(glyph, color = if (active) Color.Black else palette.ink, fontSize = 18.sp)
+    Box(modifier = Modifier.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        GlassOrbFace(
+            glyph = glyph,
+            label = contentDescription,
+            active = active,
+            pinned = false,
+            ring = ring ?: LocalPlasmaPalette.current.accent,
+            scale = 1f,
+            showQuadrants = false,
+            actions = HudCatalog.actionsFor(HudOrbId.TOOLS),
+        )
     }
 }
 
@@ -142,7 +124,14 @@ fun CanvasPucks(
     camera: CameraState,
     viewportWidth: Float,
     viewportHeight: Float,
-    focusRequester: FocusRequester,
+    hudOrbs: List<HudOrbState>,
+    layers: List<CanvasLayerState>,
+    layersOpen: Boolean,
+    circularRestyle: Boolean,
+    onionSkin: Boolean,
+    desktopSite: Boolean,
+    timeline: HistoryTimelineState?,
+    focusRequester: androidx.compose.ui.focus.FocusRequester,
     onAddressChange: (String) -> Unit,
     onSubmitAddress: () -> Unit,
     onToggleAddress: () -> Unit,
@@ -167,57 +156,165 @@ fun CanvasPucks(
     onOpenTheme: () -> Unit,
     onBrushColor: (Color) -> Unit,
     onToggleFingerDraw: () -> Unit,
+    onToggleAnnotate: () -> Unit,
     onCycleCategory: () -> Unit,
     onRunCustomPuck: (CustomPuck) -> Unit,
     onTeleport: (Double, Double) -> Unit,
     onFontNudge: (Int) -> Unit,
+    onMoveHud: (String, Float, Float) -> Unit,
+    onHudSettled: () -> Unit,
+    onScaleHud: (String, Float) -> Unit,
+    onToggleHudPin: (String) -> Unit,
+    onToggleDesktop: () -> Unit,
+    onGoHome: () -> Unit,
+    onFind: () -> Unit,
+    onToggleRestyle: () -> Unit,
+    onToggleOnion: () -> Unit,
+    onToggleLayersOpen: () -> Unit,
+    onToggleLayer: (String) -> Unit,
+    onReorderLayer: (String, Int) -> Unit,
+    onScrubTimeline: (Int) -> Unit,
+    onStop: () -> Unit,
 ) {
     val palette = LocalPlasmaPalette.current
-    var leftOffset by remember { mutableStateOf(Offset.Zero) }
-    var rightOffset by remember { mutableStateOf(Offset.Zero) }
-    var orbitOpen by remember { mutableStateOf(false) }
-
+    val density = LocalDensity.current.density
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        GlyphPuck(
-            glyph = "$tabCount",
-            contentDescription = "Cell count",
-            onClick = onToggleOverview,
-            active = canvasMode == CanvasMode.Overview,
-            ring = palette.accent,
-        )
+        fun orb(id: HudOrbId): HudOrbState =
+            HudLayout.orb(hudOrbs, id) ?: HudOrbState(id.key, 24f, 24f)
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset { IntOffset(leftOffset.x.roundToInt(), leftOffset.y.roundToInt()) }
-                .liquidPuckCluster(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        fun quadrant(id: HudOrbId, q: RadialQuadrant) {
+            if (q == RadialQuadrant.EAST) {
+                onToggleHudPin(id.key)
+                return
+            }
+            when (id) {
+                HudOrbId.COUNT -> if (q == RadialQuadrant.WEST) onToggleOverview() else onNewTab()
+                HudOrbId.BACK -> if (q == RadialQuadrant.WEST) onForward() else onReloadOrStop()
+                HudOrbId.FORWARD -> if (q == RadialQuadrant.WEST) onBack() else onStop()
+                HudOrbId.RELOAD -> if (q == RadialQuadrant.WEST) onToggleDesktop() else onGoHome()
+                HudOrbId.ADDRESS -> if (q == RadialQuadrant.WEST) onToggleBookmark() else onFind()
+                HudOrbId.NEW_CELL -> if (q == RadialQuadrant.WEST) onNewPrivateTab() else onToggleOverview()
+                HudOrbId.STUDIO -> if (q == RadialQuadrant.WEST) onToggleFingerDraw() else onToggleAnnotate()
+                HudOrbId.TOOLS -> if (q == RadialQuadrant.WEST) onOpenEngine() else onOpenSettings()
+                HudOrbId.RADAR -> if (q == RadialQuadrant.WEST) onToggleOverview() else onBack()
+                HudOrbId.FONT -> if (q == RadialQuadrant.WEST) onOpenFont() else onOpenTheme()
+                HudOrbId.LAYERS -> if (q == RadialQuadrant.WEST) onToggleOnion() else onToggleLayersOpen()
+                HudOrbId.TIMELINE -> if (q == RadialQuadrant.WEST) onScrubTimeline(-1) else onScrubTimeline(1)
+                HudOrbId.RESTYLE -> if (q == RadialQuadrant.WEST) onToggleRestyle() else onToggleRestyle()
+                HudOrbId.DESKTOP -> if (q == RadialQuadrant.WEST) onToggleDesktop() else onReloadOrStop()
+                HudOrbId.STATUS -> if (q == RadialQuadrant.WEST) onHudSettled() else onOpenHistory()
+                HudOrbId.PANEL, HudOrbId.LIBRARY -> Unit
+            }
+        }
+
+        @Composable
+        fun place(
+            id: HudOrbId,
+            glyph: String,
+            active: Boolean = false,
+            ring: Color = palette.accent,
+            primary: () -> Unit,
         ) {
-            DragHandle { leftOffset += it }
-            Puck(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, active = tab?.canGoBack == true)
-            Puck(Icons.AutoMirrored.Filled.ArrowForward, "Forward", onForward, active = tab?.canGoForward == true)
-            Puck(
-                if (tab?.isLoading == true) Icons.Filled.Close else Icons.Filled.Refresh,
-                if (tab?.isLoading == true) "Stop" else "Reload",
-                onReloadOrStop,
+            val state = orb(id)
+            FloatingGlassOrb(
+                orb = state,
+                glyph = glyph,
+                label = id.label,
+                actions = HudCatalog.actionsFor(id),
+                active = active,
+                ring = ring,
+                onPrimary = primary,
+                onMove = { dx, dy -> onMoveHud(id.key, dx, dy) },
+                onMoveEnd = onHudSettled,
+                onScale = { onScaleHud(id.key, it) },
+                onScaleEnd = onHudSettled,
+                onQuadrant = { quadrant(id, it) },
             )
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset { IntOffset(rightOffset.x.roundToInt(), rightOffset.y.roundToInt()) }
-                .liquidPuckCluster(),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        place(HudOrbId.COUNT, "$tabCount", canvasMode == CanvasMode.Overview, palette.accent, onToggleOverview)
+        place(HudOrbId.BACK, "‹", tab?.canGoBack == true, palette.accent, onBack)
+        place(HudOrbId.FORWARD, "›", tab?.canGoForward == true, palette.accent, onForward)
+        place(HudOrbId.RELOAD, if (tab?.isLoading == true) "■" else "↻", tab?.isLoading == true, palette.accent, onReloadOrStop)
+        place(HudOrbId.NEW_CELL, "+", false, palette.accent, onNewTab)
+        place(HudOrbId.STUDIO, "✎", studioActive, palette.accentAlt, onOpenStudio)
+        place(HudOrbId.TOOLS, "☰", toolsOpen, palette.accent, onToggleTools)
+        place(HudOrbId.FONT, "A", false, palette.accent, onOpenFont)
+        place(HudOrbId.LAYERS, "▤", layersOpen, palette.accentAlt, onToggleLayersOpen)
+        place(HudOrbId.TIMELINE, "⏱", timeline?.comparing == true, palette.accent, { onScrubTimeline(-1) })
+        place(HudOrbId.RESTYLE, "◯", circularRestyle, palette.accentAlt, onToggleRestyle)
+        place(HudOrbId.DESKTOP, if (desktopSite) "Desk" else "Mob", desktopSite, CellAmber, onToggleDesktop)
+        place(HudOrbId.ADDRESS, "⌕", addressOpen, palette.accent, onToggleAddress)
+
+        val radar = orb(HudOrbId.RADAR)
+        Box(
+            modifier = Modifier.offset {
+                IntOffset((radar.x * density).roundToInt(), (radar.y * density).roundToInt())
+            },
         ) {
-            if (toolsOpen) {
+            RadarMinimap(
+                frames = frames,
+                tabs = tabs,
+                camera = camera,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                onTeleport = onTeleport,
+            )
+            FloatingGlassOrb(
+                orb = radar.copy(x = 0f, y = 0f),
+                glyph = "◎",
+                label = "Radar",
+                actions = HudCatalog.actionsFor(HudOrbId.RADAR),
+                active = false,
+                ring = palette.accent,
+                onPrimary = onToggleOverview,
+                onMove = { dx, dy -> onMoveHud(HudOrbId.RADAR.key, dx, dy) },
+                onMoveEnd = onHudSettled,
+                onScale = { onScaleHud(HudOrbId.RADAR.key, it) },
+                onScaleEnd = onHudSettled,
+                onQuadrant = { quadrant(HudOrbId.RADAR, it) },
+            )
+        }
+
+        if (addressOpen) {
+            val address = orb(HudOrbId.ADDRESS)
+            OutlinedTextField(
+                value = addressText,
+                onValueChange = onAddressChange,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            ((address.x + 78f) * density).roundToInt(),
+                            (address.y * density).roundToInt(),
+                        )
+                    }
+                    .widthIn(min = 220.dp, max = 520.dp)
+                    .focusRequester(focusRequester),
+                singleLine = true,
+                placeholder = { Text("Search or enter address") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onSubmitAddress() }),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.accent.copy(alpha = 0.35f),
+                    focusedContainerColor = palette.navy.copy(alpha = 0.88f),
+                    unfocusedContainerColor = palette.navy.copy(alpha = 0.82f),
+                ),
+            )
+        }
+
+        if (toolsOpen) {
+            val tools = orb(HudOrbId.TOOLS)
+            Box(
+                modifier = Modifier.offset {
+                    IntOffset(((tools.x - 110f) * density).roundToInt(), ((tools.y - 220f) * density).roundToInt())
+                },
+            ) {
                 RadialFan(
                     items = listOf(
                         FanItem("P", "Private Cell", CellViolet, onNewPrivateTab),
@@ -238,58 +335,23 @@ fun CanvasPucks(
                     ),
                 )
             }
-            DragHandle { rightOffset += it }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Puck(Icons.Filled.Search, "Address", onToggleAddress, active = addressOpen)
-                Puck(Icons.Filled.Add, "New Cell", onNewTab)
-                Puck(Icons.Filled.Brush, "Studio", onOpenStudio, active = studioActive, ring = palette.accentAlt)
-                Puck(Icons.Filled.MoreHoriz, "Tools", {
-                    onToggleTools()
-                    orbitOpen = !orbitOpen
-                }, active = toolsOpen)
-            }
-            customPucks.take(4).forEach { puck ->
-                GlyphPuck(puck.glyph.ifBlank { "●" }, puck.name, { onRunCustomPuck(puck) }, ring = Color(puck.colorHex))
-            }
         }
 
-        RadarMinimap(
-            frames = frames,
-            tabs = tabs,
-            camera = camera,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            onTeleport = onTeleport,
-            modifier = Modifier.align(Alignment.TopStart),
-        )
-
-        if (addressOpen) {
-            OutlinedTextField(
-                value = addressText,
-                onValueChange = onAddressChange,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(0.62f)
-                    .padding(bottom = 84.dp)
-                    .focusRequester(focusRequester),
-                singleLine = true,
-                placeholder = { Text("Search or enter address") },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = if (UrlResolver.isSecure(tab?.url.orEmpty())) "HTTPS" else "Search",
-                        tint = palette.accent,
-                    )
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onSubmitAddress() }),
-                shape = CircleShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = palette.accent,
-                    unfocusedBorderColor = palette.accent.copy(alpha = 0.35f),
-                    focusedContainerColor = palette.navy,
-                    unfocusedContainerColor = palette.navy,
-                ),
+        customPucks.take(4).forEachIndexed { index, puck ->
+            val tools = orb(HudOrbId.TOOLS)
+            FloatingGlassOrb(
+                orb = HudOrbState("custom-${puck.id}", tools.x, tools.y - 80f - index * 72f, pinned = tools.pinned),
+                glyph = puck.glyph.ifBlank { "●" },
+                label = puck.name,
+                actions = HudCatalog.actionsFor(HudOrbId.TOOLS),
+                active = false,
+                ring = Color(puck.colorHex),
+                onPrimary = { onRunCustomPuck(puck) },
+                onMove = { dx, dy -> onMoveHud(HudOrbId.TOOLS.key, dx, dy) },
+                onMoveEnd = onHudSettled,
+                onScale = { onScaleHud(HudOrbId.TOOLS.key, it) },
+                onScaleEnd = onHudSettled,
+                onQuadrant = { quadrant(HudOrbId.TOOLS, it) },
             )
         }
 
@@ -319,7 +381,7 @@ fun CanvasPucks(
                                     color = if (swatch.color == brushColor) Color.White else palette.ink.copy(alpha = 0.35f),
                                     shape = CircleShape,
                                 )
-                                .clickable { onBrushColor(swatch.color) },
+                                    .clickable { onBrushColor(swatch.color) },
                         )
                     }
                 }
@@ -327,24 +389,36 @@ fun CanvasPucks(
         }
 
         statusMessage?.let { message ->
+            val status = orb(HudOrbId.STATUS)
             Text(
                 text = message,
                 color = palette.ink,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 18.dp)
+                    .offset { IntOffset((status.x * density).roundToInt(), (status.y * density).roundToInt()) }
                     .clip(CircleShape)
                     .background(palette.navy.copy(alpha = 0.82f))
                     .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .pointerInput(status.pinned) {
+                        detectDragGestures(
+                            onDragEnd = onHudSettled,
+                            onDrag = { change, drag ->
+                                change.consume()
+                                if (!status.pinned) onMoveHud(HudOrbId.STATUS.key, drag.x / density, drag.y / density)
+                            },
+                        )
+                    },
             )
         }
 
+        val font = orb(HudOrbId.FONT)
         Text(
             text = "$fontZoom%",
             color = palette.accent,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .offset {
+                    IntOffset(((font.x + 72f) * density).roundToInt(), ((font.y + 18f) * density).roundToInt())
+                }
                 .clip(CircleShape)
                 .background(palette.navy.copy(alpha = 0.7f))
                 .pointerInput(fontZoom) {
@@ -355,6 +429,74 @@ fun CanvasPucks(
                 }
                 .padding(10.dp),
         )
+
+        if (layersOpen) {
+            LayersBubble(
+                layers = layers,
+                onionSkin = onionSkin,
+                onToggle = onToggleLayer,
+                onReorder = onReorderLayer,
+                onToggleOnion = onToggleOnion,
+            )
+        }
+
+        timeline?.current?.let { entry ->
+            val clock = orb(HudOrbId.TIMELINE)
+            Text(
+                text = "Timeline · ${entry.title.ifBlank { entry.url }}",
+                color = palette.ink,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(((clock.x - 40f) * density).roundToInt(), ((clock.y + 78f) * density).roundToInt())
+                    }
+                    .clip(CircleShape)
+                    .background(palette.navy.copy(alpha = 0.78f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LayersBubble(
+    layers: List<CanvasLayerState>,
+    onionSkin: Boolean,
+    onToggle: (String) -> Unit,
+    onReorder: (String, Int) -> Unit,
+    onToggleOnion: () -> Unit,
+) {
+    val palette = LocalPlasmaPalette.current
+    Column(
+        modifier = Modifier
+            .padding(16.dp)
+            .clip(CircleShape)
+            .background(palette.navy.copy(alpha = 0.88f))
+            .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Canvas layers", color = palette.accent)
+        layers.sortedBy { it.order }.forEach { layer ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (layer.visible) "● ${layer.label}" else "○ ${layer.label}",
+                    color = palette.ink,
+                    modifier = Modifier.pointerInput(layer.id) {
+                        detectDragGestures(onDrag = { change, _ -> change.consume() })
+                    },
+                )
+                Text("Show", color = palette.accent, modifier = Modifier.padding(4.dp))
+                androidx.compose.material3.TextButton(onClick = { onToggle(layer.id) }) {
+                    Text(if (layer.visible) "Hide" else "Show")
+                }
+                androidx.compose.material3.TextButton(onClick = { onReorder(layer.id, -1) }) { Text("Up") }
+                androidx.compose.material3.TextButton(onClick = { onReorder(layer.id, 1) }) { Text("Down") }
+            }
+        }
+        androidx.compose.material3.TextButton(onClick = onToggleOnion) {
+            Text(if (onionSkin) "Onion skin on" else "Onion skin off")
+        }
     }
 }
 
@@ -374,33 +516,28 @@ private fun RadialFan(items: List<FanItem>) {
             Box(
                 modifier = Modifier.offset {
                     IntOffset(
-                        (cos(angle) * radius).roundToInt(),
-                        (sin(angle) * radius).roundToInt(),
+                        (kotlin.math.cos(angle) * radius).roundToInt(),
+                        (kotlin.math.sin(angle) * radius).roundToInt(),
                     )
                 },
             ) {
-                GlyphPuck(item.glyph, item.label, item.onClick, ring = item.color)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    GlassOrbFace(
+                        glyph = item.glyph,
+                        label = item.label,
+                        active = false,
+                        pinned = false,
+                        ring = item.color,
+                        scale = 0.86f,
+                        showQuadrants = false,
+                        actions = HudCatalog.actionsFor(HudOrbId.TOOLS),
+                    )
+                    androidx.compose.material3.TextButton(onClick = item.onClick) {
+                        Text(item.label, fontSize = 10.sp)
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun DragHandle(onDrag: (Offset) -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(LocalPlasmaPalette.current.navyRaised)
-            .pointerInput(Unit) {
-                detectDragGestures { change, drag ->
-                    change.consume()
-                    onDrag(drag)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("⋮", color = LocalPlasmaPalette.current.accent)
     }
 }
 

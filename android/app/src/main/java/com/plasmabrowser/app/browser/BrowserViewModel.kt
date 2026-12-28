@@ -14,8 +14,12 @@ import androidx.lifecycle.viewModelScope
 import com.plasmabrowser.app.audio.ReadAloudController
 import com.plasmabrowser.app.canvas.CameraState
 import com.plasmabrowser.app.canvas.CanvasMath
+import com.plasmabrowser.app.canvas.OrbScaleMath
 import com.plasmabrowser.app.canvas.TabFrame
 import com.plasmabrowser.app.data.JsonStore
+import com.plasmabrowser.app.hud.HudLayout
+import com.plasmabrowser.app.hud.HudOrbId
+import com.plasmabrowser.app.hud.HudOrbState
 import com.plasmabrowser.app.engine.EngineAction
 import com.plasmabrowser.app.engine.EngineResult
 import com.plasmabrowser.app.engine.EngineSettings
@@ -81,6 +85,13 @@ data class BrowserUiState(
     val readQueue: List<String> = emptyList(),
     val snapshots: Map<String, Bitmap> = emptyMap(),
     val googleStatus: String? = null,
+    val hudOrbs: List<HudOrbState> = emptyList(),
+    val layers: List<CanvasLayerState> = CanvasLayers.defaults(),
+    val circularRestyle: Boolean = false,
+    val onionSkin: Boolean = true,
+    val timelines: Map<String, HistoryTimelineState> = emptyMap(),
+    val layersOpen: Boolean = false,
+    val findQuery: String = "",
 ) {
     val selectedTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == selectedTabId }
@@ -117,6 +128,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val themeId = store.loadThemeId()
         val nerdType = store.loadNerdType()
         val brushColor = store.loadBrushColor()
+        val hud = HudLayout.mergeSaved(HudLayout.defaults(1280f, 800f), store.loadHud().ifEmpty { workspace.hud })
+        val layers = CanvasLayers.mergeSaved(store.loadLayers().ifEmpty { workspace.layers })
+        val circularRestyle = store.loadCircularRestyle() || workspace.circularRestyle
+        val onionSkin = store.loadOnionSkin()
         val restored = restoreWorkspace(workspace)
         val first = restored?.first ?: newTabModel(privateTab = false)
         val firstFrame = restored?.frames ?: listOf(CanvasMath.nextFrame(emptyList(), first.id))
@@ -137,6 +152,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             themeId = themeId,
             nerdType = nerdType,
             brushColor = brushColor,
+            hudOrbs = hud,
+            layers = layers,
+            circularRestyle = circularRestyle,
+            onionSkin = onionSkin,
+            timelines = tabs.associate { it.id to HistoryTimeline.record(HistoryTimelineState(onionEnabled = onionSkin), it.url, it.title) },
         )
         registry = PlasmaModuleRegistry(
             tabs = object : TabHost {
@@ -215,6 +235,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (current.camera == CameraState() && current.frames.isNotEmpty()) {
             focusSelected()
         }
+        if (store.loadHud().isEmpty() && current.hudOrbs.all { !it.pinned }) {
+            _uiState.update { it.copy(hudOrbs = HudLayout.mergeSaved(HudLayout.defaults(width, height), it.hudOrbs)) }
+        }
     }
 
     fun setCamera(camera: CameraState) {
@@ -248,15 +271,45 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun moveTab(tabId: String, worldDx: Double, worldDy: Double) {
+        val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (tab.pinned) return
         _uiState.update { state ->
-            state.copy(frames = state.frames.map { if (it.tabId == tabId) it.movedBy(worldDx, worldDy) else it })
+            state.copy(
+                frames = state.frames.map { if (it.tabId == tabId) it.movedBy(worldDx, worldDy) else it },
+                timelines = state.timelines + (tabId to HistoryTimeline.beginDrag(state.timelines[tabId] ?: HistoryTimelineState(), tabId)),
+            )
         }
     }
 
     fun resizeTab(tabId: String, worldDw: Double, worldDh: Double) {
+        val circular = _uiState.value.tabs.firstOrNull { it.id == tabId }?.circular != false
         _uiState.update { state ->
-            state.copy(frames = state.frames.map { if (it.tabId == tabId) it.resizedBy(worldDw, worldDh) else it })
+            state.copy(frames = state.frames.map { if (it.tabId == tabId) it.scaledFromSouth(worldDw, worldDh, circular) else it })
         }
+    }
+
+    fun scaleTab(tabId: String, scale: Float) {
+        val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        _uiState.update { state ->
+            state.copy(
+                frames = state.frames.map { frame ->
+                    if (frame.tabId == tabId) OrbScaleMath.scaleAroundCenter(frame, scale, tab.circular) else frame
+                },
+            )
+        }
+    }
+
+    fun toggleTabPin(tabId: String) {
+        updateTab(tabId) { it.copy(pinned = !it.pinned) }
+        persistWorkspace()
+    }
+
+    fun settleTabDrag(tabId: String) {
+        _uiState.update { state ->
+            val timeline = state.timelines[tabId] ?: return@update state
+            state.copy(timelines = state.timelines + (tabId to HistoryTimeline.endDrag(timeline)))
+        }
+        persistWorkspace()
     }
 
     fun showOverview() {
@@ -403,6 +456,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         snapshotProvider?.invoke(tabId)?.let { bitmap ->
             _uiState.update { it.copy(snapshots = it.snapshots + (tabId to bitmap)) }
         }
+        _uiState.update { state ->
+            val prior = state.timelines[tabId] ?: HistoryTimelineState(onionEnabled = state.onionSkin)
+            state.copy(timelines = state.timelines + (tabId to HistoryTimeline.record(prior, url, safeTitle)))
+        }
+        applyCircularRestyle(tabId)
         pipeExtractDownstream(tabId)
         registry.dispatchPageFinished(PageContext(tabId, url, safeTitle, tab.isPrivate))
         persistWorkspace()
@@ -764,17 +822,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     width = frame.width,
                     height = frame.height,
                     circular = tab.circular,
+                    pinned = tab.pinned,
                 )
             },
             edges = state.edges,
             stickies = state.stickies,
             strokes = state.strokes,
             pucks = state.customPucks,
+            hud = state.hudOrbs,
+            layers = state.layers,
+            circularRestyle = state.circularRestyle,
+            onionSkin = state.onionSkin,
         )
         store.saveWorkspace(snapshot)
         store.saveThemeId(state.themeId)
         store.saveNerdType(state.nerdType)
         store.saveBrushColor(state.brushColor)
+        store.saveHud(state.hudOrbs)
+        store.saveLayers(state.layers)
+        store.saveCircularRestyle(state.circularRestyle)
+        store.saveOnionSkin(state.onionSkin)
     }
 
     override fun onCleared() {
@@ -876,6 +943,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 url = cell.url.ifBlank { UrlResolver.HOME_URL },
                 category = runCatching { CellCategory.valueOf(cell.category) }.getOrDefault(CellCategory.WEB),
                 circular = cell.circular,
+                pinned = cell.pinned,
             )
         }
         val frames = snapshot.cells.map { cell ->
@@ -891,6 +959,87 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun selectedSnapshot(): TabSnapshot? = _uiState.value.selectedTab?.snapshot()
+
+    fun moveHud(id: String, dx: Float, dy: Float) {
+        _uiState.update { it.copy(hudOrbs = HudLayout.move(it.hudOrbs, id, dx, dy)) }
+    }
+
+    fun persistHud() {
+        persistWorkspace()
+    }
+
+    fun toggleHudPin(id: String) {
+        _uiState.update { it.copy(hudOrbs = HudLayout.togglePin(it.hudOrbs, id)) }
+        persistWorkspace()
+    }
+
+    fun scaleHud(id: String, scale: Float) {
+        _uiState.update { it.copy(hudOrbs = HudLayout.setScale(it.hudOrbs, id, scale)) }
+    }
+
+    fun toggleLayer(id: String) {
+        _uiState.update { it.copy(layers = CanvasLayers.toggle(it.layers, id)) }
+        persistWorkspace()
+    }
+
+    fun reorderLayer(id: String, delta: Int) {
+        _uiState.update { it.copy(layers = CanvasLayers.move(it.layers, id, delta)) }
+        persistWorkspace()
+    }
+
+    fun setLayersOpen(open: Boolean) {
+        _uiState.update { it.copy(layersOpen = open) }
+    }
+
+    fun toggleCircularRestyle() {
+        val enabled = !_uiState.value.circularRestyle
+        _uiState.update { it.copy(circularRestyle = enabled, statusMessage = if (enabled) "Circular restyle on" else "Circular restyle off") }
+        store.saveCircularRestyle(enabled)
+        _uiState.value.tabs.forEach { applyCircularRestyle(it.id) }
+        persistWorkspace()
+    }
+
+    fun applyCircularRestyle(tabId: String) {
+        evaluateJs?.invoke(tabId, CircularRestyle.scriptFor(_uiState.value.circularRestyle)) { }
+    }
+
+    fun toggleOnionSkin() {
+        val enabled = !_uiState.value.onionSkin
+        _uiState.update { state ->
+            state.copy(
+                onionSkin = enabled,
+                layers = if (enabled) CanvasLayers.toggle(state.layers.map {
+                    if (it.id == CanvasLayerId.ONION.key) it.copy(visible = false) else it
+                }, CanvasLayerId.ONION.key) else state.layers.map {
+                    if (it.id == CanvasLayerId.ONION.key) it.copy(visible = false) else it
+                },
+                timelines = state.timelines.mapValues { (_, timeline) -> HistoryTimeline.setOnion(timeline, enabled) },
+            )
+        }
+        persistWorkspace()
+    }
+
+    fun scrubTimeline(delta: Int) {
+        val tabId = _uiState.value.selectedTabId
+        val timeline = _uiState.value.timelines[tabId] ?: return
+        val next = HistoryTimeline.step(timeline, delta)
+        _uiState.update { it.copy(timelines = it.timelines + (tabId to next)) }
+        next.current?.url?.let { url -> navigate(tabId, url) }
+    }
+
+    fun goHome() {
+        val tab = _uiState.value.selectedTab ?: return
+        navigate(tab.id, UrlResolver.HOME_URL)
+    }
+
+    fun findInPage(query: String) {
+        _uiState.update { it.copy(findQuery = query, findVisible = true) }
+        val tabId = _uiState.value.selectedTabId
+        val escaped = query.replace("\\", "\\\\").replace("'", "\\'")
+        evaluateJs?.invoke(tabId, "window.find('$escaped')") { }
+    }
+
+    fun hud(id: HudOrbId): HudOrbState? = HudLayout.orb(_uiState.value.hudOrbs, id)
 
     private fun newTabModel(privateTab: Boolean) = BrowserTab(
         id = UUID.randomUUID().toString(),

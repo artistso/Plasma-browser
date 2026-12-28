@@ -19,7 +19,9 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **ABI:** `arm64-v8a`
 - **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
 - **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
-- **UI:** plasma cytoplasm canvas (`#07060F`) with chrono-dial rings, Copic marker themes, and Orbitron / Share Tech Mono type. Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Pinch to zoom, drag empty space to pan, drag a Cell rim to move it, and double-tap the rim to morph between a circle and a reachable pod. Floating radial pucks replace the top tab strip and side toolbars. Status stays on the canvas; the browser does not raise toaster pop-ups.
+- **UI:** plasma cytoplasm canvas (`#07060F`) with chrono-dial rings, Copic marker themes, and Orbitron / Share Tech Mono type. Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Control pucks are concave frosted glass orbs with subsurface-style depth, thin bubble rims, and specular shine. Every orb, Cell, address bubble, panel, radar, layers control, and timeline starts **unpinned**: drag the center to move it. Pin an orb to lock it; pin state persists. Each orb and tab uses a `2π` quadrant map: the **bottom quadrant scales**, and the other three quadrants run distinct labeled actions. Pinch to zoom, drag empty space to pan, and double-tap a rim to morph circle and pod. Status stays on the canvas; the browser does not raise toaster pop-ups.
+- **Layers and timeline:** canvas layers cover cytoplasm, studio ink, synapses, web Cells, annotation, onion skin, and HUD orbs. The timeline orb scrubs a Cell's navigation history. Onion skin shows a translucent snapshot while dragging or comparing.
+- **Circular restyle:** optional, off by default. When enabled, eligible page buttons, inputs, cards, avatars, and badges get a gentle pill/circle restyle. Canvas, video, WebGL, iframes, and blocked pages are left alone, and the restyle reverses without a reload.
 - **Themes:** Chrono Plasma, Pumpkin Patch, Fiona's Apples, Earth Bugs, Glass Horizon, and Copic Bench. Changing a theme recolors the cytoplasm, puck rings, and the drawing Copic bench.
 - **Nerd type:** page text gets animated headings, link underlines, selection glow, scanline overlays, and a reading rail. Toggle it from the Font puck.
 - **Studio:** S-Pen draws on the background with Jetpack Ink. Drawing puck colors follow the active Copic theme. Finger pans unless finger-draw is on. Two-finger tap undoes, three-finger tap redoes.
@@ -44,7 +46,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 2. On the tablet, open **Settings → Security and privacy → Install unknown apps** (wording varies by One UI version) and allow the file manager or browser you will use to install the APK.
 3. Open the APK and install **Plasma Browser**.
 4. Launch it in landscape or portrait. Split-screen and DeX are supported.
-5. Pinch to zoom the canvas. Use the floating pucks for back, reload, address, overview, studio, and tools.
+5. Pinch to zoom the canvas. Drag glass orbs to place them. Drag the bottom quadrant of an orb or Cell to scale. Pin an orb when you want it locked. Use Back, Reload, Address, Overview, Studio, Tools, Layers, Timeline, Restyle, and Desktop orbs for browser actions.
 6. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new Cell, `Ctrl+W` dissolve Cell, `Ctrl+L` address, `Ctrl+R` reload.
 7. GitHub Actions builds the debug APK on every push to `main`. Open the **Android APK** workflow run and download the `plasma-browser-debug` artifact.
 

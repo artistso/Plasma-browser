@@ -58,7 +58,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.viewinterop.AndroidView
 import com.plasmabrowser.app.browser.BrowserTab
+import com.plasmabrowser.app.browser.CanvasLayerId
+import com.plasmabrowser.app.browser.CanvasLayerState
+import com.plasmabrowser.app.browser.CanvasLayers
 import com.plasmabrowser.app.browser.CanvasMode
+import com.plasmabrowser.app.browser.HistoryTimelineState
 import com.plasmabrowser.app.browser.PlasmaWebView
 import com.plasmabrowser.app.browser.StickyNode
 import com.plasmabrowser.app.browser.StudioBrush
@@ -66,7 +70,10 @@ import com.plasmabrowser.app.browser.SynapseEdge
 import com.plasmabrowser.app.browser.WorldStroke
 import com.plasmabrowser.app.canvas.CameraState
 import com.plasmabrowser.app.canvas.CanvasMath
+import com.plasmabrowser.app.canvas.QuadrantMath
+import com.plasmabrowser.app.canvas.RadialQuadrant
 import com.plasmabrowser.app.canvas.TabFrame
+import com.plasmabrowser.app.hud.HudCatalog
 import com.plasmabrowser.app.studio.StudioInkLayer
 import com.plasmabrowser.app.ui.liquid.AnimatedNodeConnectorsOverlay
 import com.plasmabrowser.app.ui.liquid.CytoplasmField
@@ -96,6 +103,9 @@ fun InfiniteCanvas(
     connectingFromId: String?,
     viewportWidth: Float,
     viewportHeight: Float,
+    layers: List<CanvasLayerState>,
+    onionSkin: Boolean,
+    timelines: Map<String, HistoryTimelineState>,
     holderFor: (BrowserTab) -> PlasmaWebView,
     onSelectTab: (String) -> Unit,
     onFocusTab: (String) -> Unit,
@@ -106,6 +116,8 @@ fun InfiniteCanvas(
     onCycleCategory: (String) -> Unit,
     onBeginConnect: (String) -> Unit,
     onCompleteConnect: (String) -> Unit,
+    onToggleTabPin: (String) -> Unit,
+    onSettleTabDrag: (String) -> Unit,
     onPan: (Float, Float) -> Unit,
     onZoom: (Float, Float, Float) -> Unit,
     onGestureSettled: () -> Unit,
@@ -183,28 +195,34 @@ fun InfiniteCanvas(
                 }
             },
     ) {
-        CytoplasmField(camera = camera, density = density)
-        StudioInkLayer(
-            camera = camera,
-            density = density,
-            strokes = strokes.filter { it.layer == 0 },
-            studioActive = studioActive && !annotateCells,
-            fingerDraw = fingerDraw,
-            brush = studioBrush,
-            brushColor = brushColor,
-            brushSize = brushSize,
-            onWorldStroke = onStroke,
-            onEraseAt = onEraseAt,
-        )
-        AnimatedNodeConnectorsOverlay(
-            frames = frames,
-            edges = edges,
-            categories = tabs.associate { it.id to it.category },
-            camera = camera,
-            density = density,
-        )
+        if (CanvasLayers.isVisible(layers, CanvasLayerId.CYTOPLASM)) {
+            CytoplasmField(camera = camera, density = density)
+        }
+        if (CanvasLayers.isVisible(layers, CanvasLayerId.INK)) {
+            StudioInkLayer(
+                camera = camera,
+                density = density,
+                strokes = strokes.filter { it.layer == 0 },
+                studioActive = studioActive && !annotateCells,
+                fingerDraw = fingerDraw,
+                brush = studioBrush,
+                brushColor = brushColor,
+                brushSize = brushSize,
+                onWorldStroke = onStroke,
+                onEraseAt = onEraseAt,
+            )
+        }
+        if (CanvasLayers.isVisible(layers, CanvasLayerId.SYNAPSES)) {
+            AnimatedNodeConnectorsOverlay(
+                frames = frames,
+                edges = edges,
+                categories = tabs.associate { it.id to it.category },
+                camera = camera,
+                density = density,
+            )
+        }
 
-        tabs.forEach { tab ->
+        if (CanvasLayers.isVisible(layers, CanvasLayerId.WEB_TABS)) tabs.forEach { tab ->
             key(tab.id) {
                 val frame = frames.firstOrNull { it.tabId == tab.id }
                 if (frame != null && frame.intersectsViewport(camera, viewportWidth, viewportHeight)) {
@@ -215,6 +233,8 @@ fun InfiniteCanvas(
                     val scale = camera.scale
                     val lod = scale < CameraState.LOD_SCALE
                     val titleHeight = (TabFrame.TITLE_BAR * scale).toFloat().coerceAtLeast(28f)
+                    val timeline = timelines[tab.id]
+                    val onion = onionSkin && (timeline?.onionVisible == true || CanvasLayers.isVisible(layers, CanvasLayerId.ONION))
                     PlasmaCellMembrane(
                         category = tab.category,
                         circular = tab.circular,
@@ -235,25 +255,49 @@ fun InfiniteCanvas(
                                     .fillMaxWidth()
                                     .requiredSize((frame.width * scale).dp, titleHeight.dp)
                                     .background(tab.category.color.copy(alpha = if (selected) 0.28f else 0.12f))
-                                    .pointerInput(tab.id) {
+                                    .pointerInput(tab.id, tab.pinned) {
                                         detectTapGestures(
-                                            onTap = {
-                                                if (connectingFromId != null) onCompleteConnect(tab.id) else onSelectTab(tab.id)
+                                            onTap = { offset ->
+                                                val quadrant = QuadrantMath.quadrantOf(
+                                                    offset.x - size.width / 2f,
+                                                    offset.y - size.height / 2f,
+                                                )
+                                                when {
+                                                    connectingFromId != null -> onCompleteConnect(tab.id)
+                                                    quadrant == RadialQuadrant.EAST -> onFocusTab(tab.id)
+                                                    quadrant == RadialQuadrant.WEST -> onToggleTabPin(tab.id)
+                                                    quadrant == RadialQuadrant.NORTH -> onCloseTab(tab.id)
+                                                    else -> onSelectTab(tab.id)
+                                                }
                                             },
                                             onDoubleTap = { onToggleMembrane(tab.id) },
                                             onLongPress = { onCycleCategory(tab.id) },
                                         )
                                     }
-                                    .pointerInput(tab.id) {
-                                        detectDragGestures { change, drag ->
-                                            change.consume()
-                                            val liveScale = cameraState.value.scale
-                                            onMoveTab(
-                                                tab.id,
-                                                (drag.x / density / liveScale).toDouble(),
-                                                (drag.y / density / liveScale).toDouble(),
-                                            )
-                                        }
+                                    .pointerInput(tab.id, tab.pinned) {
+                                        detectDragGestures(
+                                            onDragEnd = { onSettleTabDrag(tab.id) },
+                                            onDrag = { change, drag ->
+                                                change.consume()
+                                                val liveScale = cameraState.value.scale
+                                                val localX = change.position.x - size.width / 2f
+                                                val localY = change.position.y - size.height / 2f
+                                                val quadrant = QuadrantMath.quadrantOf(localX, localY)
+                                                if (quadrant == RadialQuadrant.SOUTH) {
+                                                    onResizeTab(
+                                                        tab.id,
+                                                        (drag.x / density / liveScale).toDouble(),
+                                                        (drag.y / density / liveScale).toDouble(),
+                                                    )
+                                                } else if (!tab.pinned) {
+                                                    onMoveTab(
+                                                        tab.id,
+                                                        (drag.x / density / liveScale).toDouble(),
+                                                        (drag.y / density / liveScale).toDouble(),
+                                                    )
+                                                }
+                                            },
+                                        )
                                     }
                                     .padding(horizontal = 10.dp),
                                 contentAlignment = Alignment.Center,
@@ -265,17 +309,30 @@ fun InfiniteCanvas(
                                     scale = scale,
                                     modifier = Modifier.align(Alignment.CenterStart).padding(end = 72.dp),
                                 )
+                                val tabActions = HudCatalog.tabActions(tab.pinned)
+                                Text(
+                                    text = if (tab.pinned) "Pinned · ${tabActions.east}/${tabActions.west}/${tabActions.north} · Scale south" else "${tabActions.east} · ${tabActions.west} · ${tabActions.north} · Scale south",
+                                    color = palette.ink,
+                                    fontSize = 9.sp,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
                                 IconButton(
                                     onClick = { onBeginConnect(tab.id) },
-                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 36.dp),
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 72.dp),
                                 ) {
                                     Text("◉", color = tab.category.color, fontSize = 16.sp)
+                                }
+                                IconButton(
+                                    onClick = { onToggleTabPin(tab.id) },
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 36.dp),
+                                ) {
+                                    Text(if (tab.pinned) "Unpin" else "Pin", color = IceBlue, fontSize = 10.sp)
                                 }
                                 IconButton(
                                     onClick = { onCloseTab(tab.id) },
                                     modifier = Modifier.align(Alignment.CenterEnd),
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Dissolve Cell", tint = IceBlue)
+                                    Icon(Icons.Filled.Close, contentDescription = "Close Cell", tint = IceBlue)
                                 }
                             }
                             if (tab.isLoading) {
@@ -333,25 +390,43 @@ fun InfiniteCanvas(
                                         },
                                     )
                                 }
+                                if (onion) {
+                                    val snapshot = snapshots[tab.id]
+                                    if (snapshot != null) {
+                                        Image(
+                                            bitmap = snapshot.asImageBitmap(),
+                                            contentDescription = "Onion skin preview",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop,
+                                            alpha = timeline?.onionOpacity ?: 0.38f,
+                                        )
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(28.dp)
+                                        .align(Alignment.BottomCenter)
+                                        .size(36.dp)
                                         .padding(4.dp)
                                         .clip(CircleShape)
                                         .background(tab.category.color.copy(alpha = 0.9f))
                                         .pointerInput(tab.id) {
-                                            detectDragGestures { change, drag ->
-                                                change.consume()
-                                                val liveScale = cameraState.value.scale
-                                                onResizeTab(
-                                                    tab.id,
-                                                    (drag.x / density / liveScale).toDouble(),
-                                                    (drag.y / density / liveScale).toDouble(),
-                                                )
-                                            }
+                                            detectDragGestures(
+                                                onDragEnd = { onSettleTabDrag(tab.id) },
+                                                onDrag = { change, drag ->
+                                                    change.consume()
+                                                    val liveScale = cameraState.value.scale
+                                                    onResizeTab(
+                                                        tab.id,
+                                                        (drag.x / density / liveScale).toDouble(),
+                                                        (drag.y / density / liveScale).toDouble(),
+                                                    )
+                                                },
+                                            )
                                         },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("Scale", color = Color.Black, fontSize = 8.sp)
+                                }
                             }
                         }
                     }
@@ -375,7 +450,7 @@ fun InfiniteCanvas(
             }
         }
 
-        if (annotateCells) {
+        if (annotateCells && CanvasLayers.isVisible(layers, CanvasLayerId.ANNOTATION)) {
             StudioInkLayer(
                 camera = camera,
                 density = density,

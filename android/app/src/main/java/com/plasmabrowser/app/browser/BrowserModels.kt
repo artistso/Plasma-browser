@@ -48,6 +48,7 @@ data class BrowserTab(
     val category: CellCategory = CellCategory.WEB,
     val circular: Boolean = true,
     val speaking: Boolean = false,
+    val pinned: Boolean = false,
 )
 
 data class Bookmark(
@@ -138,6 +139,10 @@ data class WorkspaceSnapshot(
     val stickies: List<StickyNode> = emptyList(),
     val strokes: List<WorldStroke> = emptyList(),
     val pucks: List<CustomPuck> = emptyList(),
+    val hud: List<com.plasmabrowser.app.hud.HudOrbState> = emptyList(),
+    val layers: List<CanvasLayerState> = emptyList(),
+    val circularRestyle: Boolean = false,
+    val onionSkin: Boolean = true,
 )
 
 @Serializable
@@ -151,4 +156,5 @@ data class WorkspaceCell(
     val width: Double,
     val height: Double,
     val circular: Boolean,
+    val pinned: Boolean = false,
 )

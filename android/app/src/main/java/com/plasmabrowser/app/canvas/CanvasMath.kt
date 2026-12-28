@@ -61,6 +61,18 @@ data class TabFrame(
         height = (height + dh).coerceIn(MIN_HEIGHT, MAX_HEIGHT),
     )
 
+    fun scaledFromSouth(dw: Double, dh: Double, circular: Boolean): TabFrame {
+        val delta = if (kotlin.math.abs(dw) + kotlin.math.abs(dh) == 0.0) 0.0 else (dw + dh) / 2.0
+        val nextW = (width + delta).coerceIn(MIN_WIDTH, MAX_WIDTH)
+        val nextH = if (circular) nextW else (height + delta).coerceIn(MIN_HEIGHT, MAX_HEIGHT)
+        return copy(
+            x = centerX - nextW / 2.0,
+            y = centerY - nextH / 2.0,
+            width = nextW,
+            height = nextH,
+        )
+    }
+
     fun containsWorld(worldX: Double, worldY: Double): Boolean =
         worldX >= x && worldX <= right && worldY >= y && worldY <= bottom
 

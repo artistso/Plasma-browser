@@ -25,6 +25,12 @@ fun SettingsPanel(
     modules: List<PlasmaModule>,
     themeLabel: String,
     nerdType: Boolean,
+    circularRestyle: Boolean = false,
+    onionSkin: Boolean = true,
+    desktopSite: Boolean = false,
+    onToggleRestyle: () -> Unit = {},
+    onToggleOnion: () -> Unit = {},
+    onToggleDesktop: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val palette = LocalPlasmaPalette.current
@@ -40,9 +46,16 @@ fun SettingsPanel(
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, color = palette.accent)
         TextButton(onClick = onClose) { Text("Close") }
-        Text("Plasma Browser 0.5.0", style = MaterialTheme.typography.bodyLarge)
+        Text("Plasma Browser 0.6.0", style = MaterialTheme.typography.bodyLarge)
         Text(
-            "Cytoplasm canvas for Galaxy Tab S10+ and S12+. Every page is a Cell. Theme: $themeLabel. Nerd type overlays: ${if (nerdType) "on" else "off"}. Pinch to zoom, drag empty space to pan, double-tap a rim to morph circle and pod, and long-press a rim to recolor. Keyboard: Ctrl+T new Cell, Ctrl+W dissolve Cell, Ctrl+L address, Ctrl+R reload. Status stays on the canvas. This browser does not raise toaster pop-ups.",
+            "Cytoplasm canvas for Galaxy Tab S10+ and S12+. Every page is a circular Cell. Theme: $themeLabel. Nerd type overlays: ${if (nerdType) "on" else "off"}. Every orb and Cell starts unpinned: drag the center to move, drag the bottom quadrant to scale, and use the other labeled quadrants for distinct actions. Pin an orb to lock it. Keyboard: Ctrl+T new Cell, Ctrl+W close Cell, Ctrl+L address, Ctrl+R reload. Status stays on the canvas.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onToggleDesktop) { Text(if (desktopSite) "Desktop site on" else "Desktop site off") }
+        TextButton(onClick = onToggleRestyle) { Text(if (circularRestyle) "Circular page restyle on" else "Circular page restyle off") }
+        TextButton(onClick = onToggleOnion) { Text(if (onionSkin) "Onion skin on" else "Onion skin off") }
+        Text(
+            "Circular restyle only rounds eligible buttons, inputs, cards, avatars, and badges. Canvas, video, WebGL, iframes, and blocked pages stay untouched and the change reverses without a reload.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text("Registered modules", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
