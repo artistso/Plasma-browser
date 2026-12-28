@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.brush.Brush
+import androidx.ink.brush.InputToolType
 import androidx.ink.brush.StockBrushes
 import androidx.ink.strokes.Stroke as InkStroke
 import com.plasmabrowser.app.browser.StudioBrush
@@ -61,38 +62,45 @@ fun StudioInkLayer(
 ) {
     val cameraState = rememberUpdatedState(camera)
     val inkBrush = StudioBrushes.inkBrush(brush, brushColor, brushSize)
-    Box(modifier = modifier.fillMaxSize()) {
+    val stylusFilter = if (studioActive && !fingerDraw && brush != StudioBrush.Eraser) {
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { change ->
+                        if (change.type != PointerType.Stylus && change.type != PointerType.Eraser) change.consume()
+                    }
+                }
+            }
+        }
+    } else Modifier
+    Box(modifier = modifier.fillMaxSize().then(stylusFilter)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             strokes.forEach { stroke ->
                 if (stroke.points.size < 2) return@forEach
-                val path = Path()
-                stroke.points.forEachIndexed { index, point ->
-                    val screen = camera.worldToScreen(point.x, point.y)
-                    val x = screen.x.toFloat() * density
-                    val y = screen.y.toFloat() * density
-                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                val color = StrokeStyle.color(stroke.colorHex)
+                val baseWidth = stroke.width * camera.scale * density
+                if (stroke.points.any { StrokeStyle.pressureFactor(it.pressure) < 0.99f }) {
+                    stroke.points.zipWithNext().forEach { (a, b) ->
+                        val start = camera.worldToScreen(a.x, a.y)
+                        val end = camera.worldToScreen(b.x, b.y)
+                        val startOffset = Offset(start.x.toFloat() * density, start.y.toFloat() * density)
+                        val endOffset = Offset(end.x.toFloat() * density, end.y.toFloat() * density)
+                        val width = baseWidth * (StrokeStyle.pressureFactor(a.pressure) + StrokeStyle.pressureFactor(b.pressure)) / 2f
+                        if (stroke.neon) drawLine(color.copy(alpha = 0.28f), startOffset, endOffset, width * 2.4f, StrokeCap.Round)
+                        drawLine(color, startOffset, endOffset, width, StrokeCap.Round)
+                    }
+                } else {
+                    val path = Path()
+                    stroke.points.forEachIndexed { index, point ->
+                        val screen = camera.worldToScreen(point.x, point.y)
+                        val x = screen.x.toFloat() * density
+                        val y = screen.y.toFloat() * density
+                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    if (stroke.neon) drawPath(path, color.copy(alpha = 0.28f), style = Stroke(baseWidth * 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, color, style = Stroke(baseWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
-                val glow = stroke.neon
-                if (glow) {
-                    drawPath(
-                        path = path,
-                        color = Color(stroke.colorHex).copy(alpha = 0.28f),
-                        style = Stroke(
-                            width = stroke.width * camera.scale * density * 2.4f,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round,
-                        ),
-                    )
-                }
-                drawPath(
-                    path = path,
-                    color = Color(stroke.colorHex),
-                    style = Stroke(
-                        width = stroke.width * camera.scale * density,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
             }
         }
         if (studioActive && brush == StudioBrush.Eraser) {
@@ -114,7 +122,7 @@ fun StudioInkLayer(
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Main)
                                 event.changes.forEach { change ->
-                                    if (change.pressed) {
+                                    if (change.pressed && (fingerDraw || change.type == PointerType.Stylus || change.type == PointerType.Eraser)) {
                                         erase(change.position)
                                         change.consume()
                                     }
@@ -130,12 +138,13 @@ fun StudioInkLayer(
                 onStrokesFinished = { finished: List<InkStroke> ->
                     val live = cameraState.value
                     finished.forEach { inkStroke ->
+                        if (!fingerDraw && inkStroke.inputs.toolType != InputToolType.STYLUS) return@forEach
                         val points = sampleStroke(inkStroke, live, density)
                         if (points.size >= 2) {
                             onWorldStroke(
                                 WorldStroke(
                                     id = UUID.randomUUID().toString(),
-                                    colorHex = brushColor.value.toLong(),
+                                    colorHex = StrokeStyle.pack(brushColor),
                                     width = brushSize,
                                     points = snapQuickShape(points),
                                     neon = brush == StudioBrush.Neon,
@@ -169,6 +178,8 @@ private fun sampleStroke(stroke: InkStroke, camera: CameraState, density: Float)
 
 internal fun snapQuickShape(points: List<WorldPoint>): List<WorldPoint> {
     if (points.size < 8) return points
+    // Shape snapping must not erase the pressure profile of a pen stroke.
+    if (points.maxOf { it.pressure } - points.minOf { it.pressure } > 0.1f) return points
     val start = points.first()
     val end = points.last()
     val dx = end.x - start.x

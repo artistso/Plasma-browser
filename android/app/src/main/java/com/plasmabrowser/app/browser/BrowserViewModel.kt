@@ -21,6 +21,8 @@ import com.plasmabrowser.app.hud.HudLayout
 import com.plasmabrowser.app.hud.HudOrbId
 import com.plasmabrowser.app.hud.HudOrbState
 import com.plasmabrowser.app.engine.EngineAction
+import com.plasmabrowser.app.engine.EngineConfirmation
+import com.plasmabrowser.app.engine.EngineSecurity
 import com.plasmabrowser.app.engine.EngineResult
 import com.plasmabrowser.app.engine.EngineSettings
 import com.plasmabrowser.app.engine.PlasmaEngineClient
@@ -35,6 +37,7 @@ import com.plasmabrowser.app.modules.PlasmaModuleRegistry
 import com.plasmabrowser.app.modules.TabHost
 import com.plasmabrowser.app.modules.TabSnapshot
 import com.plasmabrowser.app.modules.registerBuiltinModules
+import com.plasmabrowser.app.studio.StrokeStyle
 import com.plasmabrowser.app.ui.theme.PlasmaPalettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +59,7 @@ data class BrowserUiState(
     val sidePanel: SidePanel = SidePanel.None,
     val engineSettings: EngineSettings = EngineSettings(),
     val engineBusy: Boolean = false,
+    val engineConfirmation: EngineConfirmation? = null,
     val engineResult: EngineResult? = null,
     val extractSpec: String = """{"title":"h1"}""",
     val findVisible: Boolean = false,
@@ -101,7 +105,6 @@ data class BrowserUiState(
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
     private val store = JsonStore(application)
-    private val engineClient = PlasmaEngineClient { uiState.value.engineSettings }
     private val readAloud = ReadAloudController(application)
     private val undoStrokes = ArrayDeque<List<WorldStroke>>()
     private val redoStrokes = ArrayDeque<List<WorldStroke>>()
@@ -112,7 +115,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     lateinit var registry: PlasmaModuleRegistry
         private set
 
-    var pageHtmlProvider: (suspend (String) -> String?)? = null
     var pageTextProvider: (suspend (String) -> String?)? = null
     var evaluateJs: ((String, String, (String?) -> Unit) -> Unit)? = null
     var loadUrlHandler: ((String, String) -> Unit)? = null
@@ -129,7 +131,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val pucks = store.loadCustomPucks()
         val themeId = store.loadThemeId()
         val nerdType = store.loadNerdType()
-        val brushColor = store.loadBrushColor()
+        val brushColor = StrokeStyle.normalize(store.loadBrushColor())
         val hud = HudLayout.mergeSaved(HudLayout.defaults(1280f, 800f), store.loadHud().ifEmpty { workspace.hud })
         val layers = CanvasLayers.mergeSaved(store.loadLayers().ifEmpty { workspace.layers })
         val circularRestyle = store.loadCircularRestyle() || workspace.circularRestyle
@@ -180,11 +182,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             page = object : PageHost {
                 override fun currentPage(): PageContext? {
                     val tab = _uiState.value.selectedTab ?: return null
-                    return PageContext(tab.id, tab.url, tab.title, tab.isPrivate)
+                    if (tab.isPrivate) return null
+                    return PageContext(tab.id, tab.url, tab.title, false)
                 }
 
                 override fun evaluate(tabId: String, script: String, callback: (String?) -> Unit) {
-                    evaluateJs?.invoke(tabId, script, callback) ?: callback(null)
+                    if (!PrivacyPolicy.canExport(_uiState.value.tabs.firstOrNull { it.id == tabId })) callback(null)
+                    else evaluateJs?.invoke(tabId, script, callback) ?: callback(null)
                 }
 
                 override fun loadUrl(tabId: String, url: String) {
@@ -276,10 +280,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onGestureSettled() {
-        _uiState.value.tabs.forEach { tab ->
-            snapshotProvider?.invoke(tab.id)?.let { bitmap ->
-                _uiState.update { it.copy(snapshots = it.snapshots + (tab.id to bitmap)) }
-            }
+        _uiState.value.tabs.filterNot { it.isPrivate }.takeLast(8).forEach { tab ->
+            snapshotProvider?.invoke(tab.id)?.let { bitmap -> rememberSnapshot(tab.id, bitmap) }
         }
         persistWorkspace()
     }
@@ -392,7 +394,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openChildCell(url: String, parentId: String) {
-        spawnCell(url, privateTab = false, parentId = parentId)
+        val parent = _uiState.value.tabs.firstOrNull { it.id == parentId } ?: return
+        spawnCell(url, privateTab = parent.isPrivate, parentId = parentId)
     }
 
     fun closeTab(tabId: String) {
@@ -456,8 +459,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (tabId == _uiState.value.selectedTabId) {
             _uiState.update { it.copy(addressText = if (UrlResolver.isHome(url)) "" else url) }
         }
-        val tab = _uiState.value.tabs.firstOrNull { it.id == tabId }
-        registry.dispatchPageStarted(PageContext(tabId, url, tab?.title ?: url, tab?.isPrivate == true))
+        val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return
+        if (!tab.isPrivate) registry.dispatchPageStarted(PageContext(tabId, url, tab.title, false))
     }
 
     fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {
@@ -480,16 +483,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(history = history.take(500)) }
             store.saveHistory(_uiState.value.history)
         }
-        snapshotProvider?.invoke(tabId)?.let { bitmap ->
-            _uiState.update { it.copy(snapshots = it.snapshots + (tabId to bitmap)) }
-        }
-        _uiState.update { state ->
-            val prior = state.timelines[tabId] ?: HistoryTimelineState(onionEnabled = state.onionSkin)
-            state.copy(timelines = state.timelines + (tabId to HistoryTimeline.record(prior, url, safeTitle)))
+        if (!tab.isPrivate) {
+            snapshotProvider?.invoke(tabId)?.let { bitmap -> rememberSnapshot(tabId, bitmap) }
+            _uiState.update { state ->
+                val prior = state.timelines[tabId] ?: HistoryTimelineState(onionEnabled = state.onionSkin)
+                state.copy(timelines = state.timelines + (tabId to HistoryTimeline.record(prior, url, safeTitle)))
+            }
         }
         applyCircularRestyle(tabId)
-        pipeExtractDownstream(tabId)
-        registry.dispatchPageFinished(PageContext(tabId, url, safeTitle, tab.isPrivate))
+        // Synapses are visual links. A navigation must never silently export page data.
+        if (!tab.isPrivate) registry.dispatchPageFinished(PageContext(tabId, url, safeTitle, false))
         persistWorkspace()
     }
 
@@ -542,9 +545,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(sidePanel = SidePanel.None) }
     }
 
-    fun updateEngineSettings(settings: EngineSettings) {
-        _uiState.update { it.copy(engineSettings = settings) }
+    fun updateEngineSettings(settings: EngineSettings): Boolean {
+        if (_uiState.value.engineBusy) return false
+        try {
+            settings.baseUrl()
+        } catch (error: IllegalArgumentException) {
+            _uiState.update { it.copy(engineResult = EngineResult(false, "Rejected", error.message ?: "Invalid settings.")) }
+            return false
+        }
+        _uiState.update { it.copy(engineSettings = settings, engineConfirmation = null, engineResult = null) }
         store.saveEngineSettings(settings)
+        return true
     }
 
     fun updateExtractSpec(spec: String) {
@@ -552,27 +563,74 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun runEngine(action: EngineAction) {
-        val tab = _uiState.value.selectedTab ?: return
+        val state = _uiState.value
+        if (state.engineBusy || state.engineConfirmation != null) return
+        val endpoint = try { state.engineSettings.baseUrl() } catch (error: IllegalArgumentException) {
+            _uiState.update { it.copy(engineResult = EngineResult(false, "Rejected", error.message ?: "Invalid settings.")) }
+            return
+        }
+        if (action == EngineAction.Health) {
+            executeEngine(action, null, state.engineSettings, state.extractSpec)
+            return
+        }
+        val tab = state.selectedTab
+        if (tab == null || !PrivacyPolicy.canExport(tab)) {
+            _uiState.update { it.copy(statusMessage = "Engine export is not permitted for this Cell.") }
+            return
+        }
+        val source = try { EngineSecurity.publicSource(tab.url) } catch (error: IllegalArgumentException) {
+            _uiState.update { it.copy(engineResult = EngineResult(false, "Rejected", error.message ?: "Invalid page URL.")) }
+            return
+        }
+        _uiState.update { it.copy(engineConfirmation = EngineConfirmation(action, tab.id, source, endpoint)) }
+    }
+
+    fun cancelEngineConfirmation() {
+        _uiState.update { it.copy(engineConfirmation = null) }
+    }
+
+    fun confirmEngine() {
+        val state = _uiState.value
+        val request = state.engineConfirmation ?: return
+        _uiState.update { it.copy(engineConfirmation = null) }
+        val tab = state.tabs.firstOrNull { it.id == request.tabId }
+        val sameSource = tab != null && runCatching { EngineSecurity.publicSource(tab.url) }.getOrNull() == request.sourceUrl
+        val sameEndpoint = runCatching { state.engineSettings.baseUrl() }.getOrNull() == request.endpoint
+        if (state.engineBusy || !PrivacyPolicy.canExport(tab) || !sameSource || !sameEndpoint || state.selectedTabId != request.tabId) {
+            _uiState.update { it.copy(statusMessage = "Cell or engine changed. Request export again.") }
+            return
+        }
+        executeEngine(request.action, request, state.engineSettings, state.extractSpec)
+    }
+
+    private fun executeEngine(action: EngineAction, request: EngineConfirmation?, settings: EngineSettings, spec: String) {
+        _uiState.update { it.copy(engineBusy = true, engineResult = null) }
+        val client = PlasmaEngineClient { settings }
         viewModelScope.launch {
-            _uiState.update { it.copy(engineBusy = true, engineResult = null) }
-            val html = pageHtmlProvider?.invoke(tab.id)
-            val result = withContext(Dispatchers.IO) {
-                when (action) {
-                    EngineAction.Health -> engineClient.health()
-                    EngineAction.Markdown -> engineClient.markdown(tab.url, html)
-                    EngineAction.Html -> engineClient.html(tab.url, html)
-                    EngineAction.Extract -> engineClient.extract(tab.url, html, _uiState.value.extractSpec)
-                    EngineAction.Screenshot -> engineClient.screenshot(tab.url, html)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    if (request == null) client.health() else client.run(action, request.sourceUrl, spec)
                 }
-            }
-            _uiState.update { it.copy(engineBusy = false, engineResult = result) }
-            if (result.ok && action != EngineAction.Health) {
-                spawnEngineCell(tab.id, result)
+                _uiState.update { it.copy(engineResult = result) }
+                if (result.ok && request != null) {
+                    val tab = _uiState.value.tabs.firstOrNull { it.id == request.tabId }
+                    if (tab != null && PrivacyPolicy.canExport(tab) &&
+                        runCatching { EngineSecurity.publicSource(tab.url) }.getOrNull() == request.sourceUrl) {
+                        spawnEngineCell(request.tabId, result)
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(engineBusy = false) }
             }
         }
     }
 
-    fun enqueueDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+    fun enqueueDownload(tabId: String, url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        if (!PrivacyPolicy.canExport(_uiState.value.tabs.firstOrNull { it.id == tabId })) return
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            _uiState.update { it.copy(statusMessage = "Only HTTPS downloads are allowed.") }
+            return
+        }
         val context = getApplication<Application>()
         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
         val request = DownloadManager.Request(Uri.parse(url)).apply {
@@ -616,7 +674,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setBrushColor(color: Color) {
-        val hex = color.value.toLong()
+        val hex = StrokeStyle.pack(color)
         _uiState.update { it.copy(brushColor = hex) }
         store.saveBrushColor(hex)
     }
@@ -681,8 +739,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun completeConnect(toId: String) {
-        val fromId = _uiState.value.connectingFromId ?: return
-        if (fromId == toId) {
+        val state = _uiState.value
+        val fromId = state.connectingFromId ?: return
+        val ids = PrivacyPolicy.durableTabIds(state.tabs)
+        if (fromId !in ids || toId !in ids || fromId == toId) {
             _uiState.update { it.copy(connectingFromId = null) }
             return
         }
@@ -696,7 +756,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onLongPressHit(tabId: String, type: Int, extra: String?) {
-        if (extra.isNullOrBlank()) return
+        if (!PrivacyPolicy.canExport(_uiState.value.tabs.firstOrNull { it.id == tabId }) || extra.isNullOrBlank()) return
         when (type) {
             WebView.HitTestResult.SRC_ANCHOR_TYPE -> openChildCell(extra, tabId)
             WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
@@ -707,6 +767,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun dropLink(url: String, worldX: Double, worldY: Double, parentId: String?) {
+        if (parentId != null && !PrivacyPolicy.canExport(_uiState.value.tabs.firstOrNull { it.id == parentId })) return
+        if (!canCreateCell()) return
         val tab = newTabModel(false).copy(url = url, category = CellCategory.fromUrl(url))
         val frame = TabFrame(tab.id, worldX, worldY)
         _uiState.update {
@@ -806,6 +868,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun runCustomPuck(puck: CustomPuck, droppedTabId: String? = null) {
         val targetId = droppedTabId ?: _uiState.value.selectedTabId
+        if (!PrivacyPolicy.canExport(_uiState.value.tabs.firstOrNull { it.id == targetId })) return
         if (puck.urls.isNotEmpty()) {
             puck.urls.forEachIndexed { index, url ->
                 if (index == 0) navigate(targetId, UrlResolver.resolve(url))
@@ -823,8 +886,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openGoogleService(url: String) {
+        val old = _uiState.value.selectedTabId
         openTab(url)
         val id = _uiState.value.selectedTabId
+        if (old == id) return
         updateTab(id) { it.copy(category = CellCategory.GOOGLE) }
     }
 
@@ -837,8 +902,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun persistWorkspace() {
         val state = _uiState.value
+        val durableIds = PrivacyPolicy.durableTabIds(state.tabs)
+        val privateUrls = state.tabs.filter { it.isPrivate }.map { it.url }.toSet()
         val snapshot = WorkspaceSnapshot(
-            cells = state.tabs.mapNotNull { tab ->
+            cells = state.tabs.filter { it.id in durableIds }.mapNotNull { tab ->
                 val frame = state.frames.firstOrNull { it.tabId == tab.id } ?: return@mapNotNull null
                 WorkspaceCell(
                     id = tab.id,
@@ -853,8 +920,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     pinned = tab.pinned,
                 )
             },
-            edges = state.edges,
-            stickies = state.stickies,
+            edges = PrivacyPolicy.durableEdges(state.edges, durableIds),
+            stickies = state.stickies.filterNot { it.sourceUrl in privateUrls },
             strokes = state.strokes,
             pucks = state.customPucks,
             hud = state.hudOrbs,
@@ -898,7 +965,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         super.onCleared()
     }
 
+    private fun canCreateCell(): Boolean {
+        if (_uiState.value.tabs.size < 12) return true
+        _uiState.update { it.copy(statusMessage = "Alpha limit: 12 live Cells. Close a Cell before opening another.") }
+        return false
+    }
+
+    private fun rememberSnapshot(tabId: String, bitmap: Bitmap) {
+        _uiState.update { state ->
+            val recent = (state.snapshots - tabId).toList().takeLast(7).toMap()
+            state.copy(snapshots = recent + (tabId to bitmap))
+        }
+    }
+
     private fun spawnCell(url: String, privateTab: Boolean, parentId: String?) {
+        if (privateTab) {
+            _uiState.update { it.copy(statusMessage = PrivacyPolicy.PRIVATE_PAUSED) }
+            return
+        }
+        if (!canCreateCell()) return
         val tab = newTabModel(privateTab).copy(url = url, category = CellCategory.fromUrl(url))
         _uiState.update {
             val parent = parentId?.let { id -> it.frames.firstOrNull { frame -> frame.tabId == id } }
@@ -922,6 +1007,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun spawnEngineCell(sourceId: String, result: EngineResult) {
+        if (!PrivacyPolicy.canExport(_uiState.value.tabs.firstOrNull { it.id == sourceId })) return
+        if (!canCreateCell()) return
         val tab = newTabModel(false).copy(
             url = "plasma://engine/${result.title}",
             title = result.title,
@@ -941,23 +1028,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         registry.dispatchTabOpened(tab.snapshot())
         loadHtmlHandler?.invoke(tab.id, html, "https://plasma.browser/engine")
         persistWorkspace()
-    }
-
-    private fun pipeExtractDownstream(tabId: String) {
-        val targets = _uiState.value.edges.filter { it.fromId == tabId && it.kind == "extract" }.map { it.toId }
-        if (targets.isEmpty()) return
-        viewModelScope.launch {
-            val html = pageHtmlProvider?.invoke(tabId)
-            val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return@launch
-            val result = withContext(Dispatchers.IO) { engineClient.markdown(tab.url, html) }
-            if (!result.ok) return@launch
-            targets.forEach { targetId ->
-                val target = _uiState.value.tabs.firstOrNull { it.id == targetId } ?: return@forEach
-                if (target.category == CellCategory.ENGINE_DATA) {
-                    loadHtmlHandler?.invoke(targetId, HomePage.engineHtml(result.title, result.body), "https://plasma.browser/engine")
-                }
-            }
-        }
     }
 
     private suspend fun speakTab(tabId: String) {

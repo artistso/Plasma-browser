@@ -1,5 +1,5 @@
 #!/bin/sh
-# Plasma Browser in one step: fetches the finished program, checks it and puts it in ~/.local/bin.
+# Plasma Browser in one step: fetches upstream Blood Browser, verifies it, and installs it under the local plasma-browser alias.
 #
 #   ./install.sh [install|build|doctor|update|uninstall] [--prefix DIR] [--version TAG] [--from DIR]
 #
@@ -10,7 +10,7 @@
 #   update      install the newest version again; with `build` before it, pull and compile
 #   uninstall   remove the program
 set -eu
-repo=context-dot-dev/plasma-browser
+repo=context-dot-dev/blood-browser
 usage() { sed -n '4,10p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' >&2 || :; exit 2; }
 if test "$(id -u)" = 0; then prefix=${PREFIX:-/usr/local}; else prefix=${PREFIX:-"${HOME:-}/.local"}; fi
 action=install release=latest from=
@@ -59,11 +59,11 @@ on_path() { # new terminals find it; this one needs the printed line
 finished() {
     no() { echo "There is no finished program for this machine: $1. Source builds for unsupported CPUs have not been verified." >&2; exit 1; }
     case "$(uname -s) $(uname -m)" in
-        'Linux x86_64') asset=plasma-browser-linux-x64.gz
+        'Linux x86_64') asset=blood-browser-linux-x64.gz
             grep -qw avx2 /proc/cpuinfo || no 'the processor has no AVX2' ;;
-        'Linux aarch64'|'Linux arm64') asset=plasma-browser-linux-arm64.gz
+        'Linux aarch64'|'Linux arm64') asset=blood-browser-linux-arm64.gz
             grep -qw asimddp /proc/cpuinfo || no 'the processor has no dot-product instructions (Armv8.2)' ;;
-        'Darwin arm64') asset=plasma-browser-macos-arm64.gz
+        'Darwin arm64') asset=blood-browser-macos-arm64.gz
             test "$(sw_vers -productVersion | cut -d. -f1)" -ge 15 || no "it needs macOS 15 or later, this is $(sw_vers -productVersion)" ;;
         'Darwin x86_64') no 'the Mac program needs Apple silicon' ;;
         *) no "there are programs for Linux on x86-64 and Arm64 and for macOS on Apple silicon, this is $(uname -s) on $(uname -m)" ;;

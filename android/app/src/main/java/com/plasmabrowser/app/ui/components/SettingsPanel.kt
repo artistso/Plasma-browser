@@ -50,7 +50,7 @@ fun SettingsPanel(
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, color = palette.accent)
         TextButton(onClick = onClose) { Text("Close") }
-        Text("Plasma Browser 0.6.0", style = MaterialTheme.typography.bodyLarge)
+        Text("Plasma Browser 0.6.1-alpha", style = MaterialTheme.typography.bodyLarge)
         Text(
             "Cytoplasm canvas for Galaxy Tab S10+ and S12+. Every page is a circular Cell. Theme: $themeLabel. Nerd type overlays: ${if (nerdType) "on" else "off"}. Every orb and Cell starts unpinned: drag the center to move, drag the bottom quadrant to scale, and use the other labeled quadrants for distinct actions. Pin an orb to lock it. Keyboard: Ctrl+T new Cell, Ctrl+W close Cell, Ctrl+L address, Ctrl+R reload. Status stays on the canvas.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -70,6 +70,7 @@ fun SettingsPanel(
             "Circular restyle only rounds eligible buttons, inputs, cards, avatars, and badges. Canvas, video, WebGL, iframes, and blocked pages stay untouched and the change reverses without a reload.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text("Privacy: Private Cells are paused until isolated profiles have been tested. This build does not offer incognito browsing. Engine exports are explicit and public-URL-only.")
         Text("Registered modules", style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
         modules.forEach { module ->
             Text("${module.displayName}  ·  ${module.id}  ·  ${module.version}")

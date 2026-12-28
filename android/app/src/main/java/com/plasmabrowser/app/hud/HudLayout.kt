@@ -53,7 +53,7 @@ object HudCatalog {
         HudOrbId.FORWARD -> QuadrantActions(east = "Pin", west = "Back", north = "Stop")
         HudOrbId.RELOAD -> QuadrantActions(east = "Pin", west = "Desktop", north = "Home")
         HudOrbId.ADDRESS -> QuadrantActions(east = "Pin", west = "Bookmark", north = "Find")
-        HudOrbId.NEW_CELL -> QuadrantActions(east = "Pin", west = "Private", north = "Overview")
+        HudOrbId.NEW_CELL -> QuadrantActions(east = "Pin", west = "Paused", north = "Overview")
         HudOrbId.STUDIO -> QuadrantActions(east = "Pin", west = "Finger draw", north = "Annotate")
         HudOrbId.TOOLS -> QuadrantActions(east = "Pin", west = "Engine", north = "Settings")
         HudOrbId.RADAR -> QuadrantActions(east = "Pin", west = "Fit all", north = "Focus")

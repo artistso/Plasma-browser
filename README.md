@@ -4,6 +4,8 @@ Plasma Browser is a tablet-first Android browser plus a rebranded import of the 
 
 The installable deliverable is the Android APK. The engine tree is included so the tablet app can talk to a running `plasma-browser` HTTP/CDP server.
 
+**0.6.1-alpha hardening candidate:** ordinary pages still use Android WebView. Private Cells are paused until isolated ephemeral profiles are proven. The separate Blood Browser engine is experimental and unaudited; never use it for logins, secrets or sensitive pages. See [hardening and hardware acceptance](docs/HARDENING.md).
+
 ## Repository layout
 
 | Path | Role |
@@ -63,15 +65,15 @@ cd engine
 plasma-browser serve
 ```
 
-HTTP API default: `http://127.0.0.1:9222`. CDP: `plasma-browser serve --cdp`.
+HTTP API default: `http://127.0.0.1:9222`. CDP: `plasma-browser serve --cdp`. The source build uses the imported Plasma engine; the default binary installer fetches checksum-verified **upstream Blood Browser** release assets and installs the local `plasma-browser` alias, not an Artistso-built release.
 
 On the tablet:
 
 1. Run the engine on a computer the tablet can reach, or on the tablet itself if you later ship an on-device build.
-2. If the engine is on another machine, bind it to the LAN address and set a token. Do not expose the port to the internet.
+2. Remote engines must be exposed through an HTTPS endpoint with a valid system-trusted certificate and optional bearer token. Never expose the raw HTTP/CDP port to the internet. Cleartext is only allowed at literal `127.0.0.1` without a token for local lab tests.
 3. Open the tools puck, then **Engine**.
-4. Enter host, port, and optional bearer token, then **Save and test connection**.
-5. Use **Markdown**, **HTML**, **Extract**, or **Screenshot** against the current Cell. Successful extracts spawn a connected emerald Engine Cell.
+4. Enter host, port, HTTPS setting and optional session-only bearer token, then **Save and test connection**. Tokens are not persisted.
+5. Select **Markdown**, **HTML**, **Extract**, or **Screenshot**, review the exact public HTTPS URL and engine endpoint, and explicitly confirm the job. The live WebView DOM and cookies are not exported. Successful extracts spawn a connected emerald Engine Cell. Synapses remain visual links; automatic downstream remote extraction is disabled.
 
 Example HTTP call:
 

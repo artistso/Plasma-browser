@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -71,6 +74,15 @@ fun BrowserScreen(
     fullscreenContainer: FrameLayout?,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    state.engineConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelEngineConfirmation,
+            title = { Text("Send public page URL to engine?") },
+            text = { Text("Action: ${pending.action.name}\n\nPage: ${pending.sourceUrl}\n\nEngine: ${pending.endpoint}\n\nOnly this URL will be sent, not the live page HTML, cookies or passwords. Blood Browser is experimental and unaudited. Continue only for public, non-sensitive pages.") },
+            confirmButton = { TextButton(onClick = viewModel::confirmEngine) { Text("Send URL") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelEngineConfirmation) { Text("Cancel") } },
+        )
+    }
     val palette = LocalPlasmaPalette.current
     val context = LocalContext.current
     val webViews = remember { mutableStateMapOf<String, PlasmaWebView>() }
@@ -115,7 +127,7 @@ fun BrowserScreen(
                     contentDisposition: String?,
                     mimeType: String?,
                 ) {
-                    viewModel.enqueueDownload(url, userAgent, contentDisposition, mimeType)
+                    viewModel.enqueueDownload(tab.id, url, userAgent, contentDisposition, mimeType)
                 }
 
                 override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -141,18 +153,17 @@ fun BrowserScreen(
                 }
 
                 override fun onCreateWindow(resultMsg: Message?): Boolean {
+                    val message = resultMsg ?: return false
+                    val transport = message.obj as? WebView.WebViewTransport ?: return false
+                    val oldId = viewModel.uiState.value.selectedTabId
                     viewModel.openTab()
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport
                     val newId = viewModel.uiState.value.selectedTabId
+                    if (oldId == newId) return false
                     val createdTab = viewModel.uiState.value.tabs.firstOrNull { it.id == newId } ?: return false
                     val created = holderFor(createdTab).webView
-                    return if (transport != null) {
-                        transport.webView = created
-                        resultMsg.sendToTarget()
-                        true
-                    } else {
-                        false
-                    }
+                    transport.webView = created
+                    message.sendToTarget()
+                    return true
                 }
 
                 override fun onLongPressHit(tabId: String, type: Int, extra: String?) {
@@ -186,18 +197,6 @@ fun BrowserScreen(
         viewModel.evaluateJs = { tabId, script, callback ->
             webViews[tabId]?.webView?.evaluateJavascript(script, callback) ?: callback(null)
         }
-        viewModel.pageHtmlProvider = { tabId ->
-            suspendCancellableCoroutine { cont ->
-                val holder = webViews[tabId]
-                if (holder == null) {
-                    cont.resume(null)
-                } else {
-                    holder.captureHtml { html ->
-                        if (cont.isActive) cont.resume(html)
-                    }
-                }
-            }
-        }
         viewModel.pageTextProvider = { tabId ->
             suspendCancellableCoroutine { cont ->
                 val holder = webViews[tabId]
@@ -216,7 +215,6 @@ fun BrowserScreen(
             viewModel.loadUrlHandler = null
             viewModel.loadHtmlHandler = null
             viewModel.evaluateJs = null
-            viewModel.pageHtmlProvider = null
             viewModel.pageTextProvider = null
             viewModel.snapshotProvider = null
             viewModel.highlightSentence = null

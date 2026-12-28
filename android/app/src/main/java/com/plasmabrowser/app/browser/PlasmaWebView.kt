@@ -60,7 +60,7 @@ class PlasmaWebView(
     @SuppressLint("SetJavaScriptEnabled")
     private fun configure(view: WebView) {
         CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         CookieManager.getInstance().flush()
         view.setLayerType(LAYER_TYPE_HARDWARE, null)
         view.settings.apply {
@@ -68,7 +68,7 @@ class PlasmaWebView(
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            javaScriptCanOpenWindowsAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(true)
             setSupportZoom(false)
             builtInZoomControls = false
@@ -76,9 +76,9 @@ class PlasmaWebView(
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             allowFileAccess = false
-            allowContentAccess = true
+            allowContentAccess = false
             userAgentString = UserAgents.mobile(userAgentString)
             textZoom = textZoomPercent
         }
@@ -137,7 +137,7 @@ class PlasmaWebView(
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message?,
-            ): Boolean = callbacks.onCreateWindow(resultMsg)
+            ): Boolean = isUserGesture && callbacks.onCreateWindow(resultMsg)
         }
         view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             callbacks.onDownload(url, userAgent, contentDisposition, mimeType)
@@ -202,14 +202,6 @@ class PlasmaWebView(
         webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
-    fun captureHtml(callback: (String?) -> Unit) {
-        webView.evaluateJavascript(
-            "(function(){return document.documentElement ? document.documentElement.outerHTML : '';})();",
-        ) { value ->
-            callback(unescapeJs(value))
-        }
-    }
-
     fun captureText(callback: (String?) -> Unit) {
         webView.evaluateJavascript(
             "(function(){return document.body ? document.body.innerText : '';})();",
@@ -223,8 +215,11 @@ class PlasmaWebView(
         val height = webView.height
         if (width <= 0 || height <= 0) return null
         return try {
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            // Bounded thumbnails, not full screen-sized copies of every Cell.
+            val scale = minOf(1f, 720f / maxOf(width, height))
+            val bitmap = Bitmap.createBitmap((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
+            canvas.scale(scale, scale)
             webView.draw(canvas)
             bitmap
         } catch (_: Exception) {

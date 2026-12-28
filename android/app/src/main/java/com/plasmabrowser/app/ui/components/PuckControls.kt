@@ -323,7 +323,7 @@ fun CanvasPucks(
             ) {
                 RadialFan(
                     items = listOf(
-                        FanItem("P", "Private Cell", CellViolet, onNewPrivateTab),
+                        FanItem("P", "Private paused", CellViolet, onNewPrivateTab),
                         FanItem("★", "Bookmark", CellAmber, onToggleBookmark),
                         FanItem("H", "History", palette.accent, onOpenHistory),
                         FanItem("B", "Bookmarks", palette.accent, onOpenBookmarks),

@@ -6,11 +6,16 @@ data class EngineSettings(
     val token: String = "",
     val useHttps: Boolean = false,
 ) {
-    fun baseUrl(): String {
-        val scheme = if (useHttps) "https" else "http"
-        return "$scheme://$host:$port"
-    }
+    fun baseUrl(): String = EngineSecurity.endpoint(this)
+    override fun toString(): String = "EngineSettings(host=$host, port=$port, token=[redacted], useHttps=$useHttps)"
 }
+
+data class EngineConfirmation(
+    val action: EngineAction,
+    val tabId: String,
+    val sourceUrl: String,
+    val endpoint: String,
+)
 
 enum class EngineAction {
     Health,
