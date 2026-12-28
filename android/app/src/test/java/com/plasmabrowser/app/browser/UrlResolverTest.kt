@@ -12,6 +12,16 @@ class UrlResolverTest {
     }
 
     @Test
+    fun internalHomeAliasNeverBecomesARealWebsite() {
+        assertEquals(UrlResolver.HOME_URL, UrlResolver.resolve(UrlResolver.HOME_BASE_URL))
+        assertEquals(UrlResolver.HOME_URL, UrlResolver.canonicalUrl(UrlResolver.HOME_BASE_URL))
+        assertTrue(UrlResolver.isHome(UrlResolver.HOME_BASE_URL))
+        assertEquals("Plasma", UrlResolver.displayHost(UrlResolver.HOME_BASE_URL))
+        assertFalse(UrlResolver.isHome("https://plasma.browser/home/elsewhere"))
+        assertFalse(UrlResolver.isHome("https://other.example/home"))
+    }
+
+    @Test
     fun bareDomainGetsHttps() {
         assertEquals("https://example.com", UrlResolver.resolve("example.com"))
         assertEquals("https://news.ycombinator.com/item?id=1", UrlResolver.resolve("news.ycombinator.com/item?id=1"))

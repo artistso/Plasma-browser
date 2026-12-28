@@ -42,7 +42,9 @@ components:
 
 **Materials:** the default Chrono palette is smoky blue-black. Other themes, including Sunshine/Pumpkin Patch and The Universe/Fiona's Apples, preserve their dedication and Copic drawing colors. Chromatic colors are small edge highlights or active states, not large solid blocks. Shared optical body, edge and loading arc: `ui/liquid/OpticalGlass.kt`; native membrane and field: `ui/liquid/PlasmaLiquidCore.kt`; controls: `ui/components/GlassOrb.kt`. A loading progress arc represents actual page progress (0–100), not decorative motion.
 
-**Typography:** Android system sans for ordinary UI and legibility; restrained Orbitron only for branding; Share Tech Mono for technical/utility labels. No constantly moving text. Page reading typography does not apply scanlines or force gradient-colored site headings. Keep user-selectable text sizing.
+**Failed navigation:** use a native, dark error Cell that retains the failed destination and offers Retry on HTTP(S). Do not replace the address with a synthetic Chromium error URL or treat it as a successful history/synapse event; never permit certificate exceptions. Only main-frame failures replace the Cell, not failed images or scripts. The reserved internal home alias resolves locally.
+
+**Typography:** Android system sans for ordinary UI and legibility; restrained Orbitron only for branding; Share Tech Mono for technical/utility labels. No constantly moving text. Page reading typography does not apply scanlines or force gradient-colored site headings. Keep user-selectable text sizing and font choices active with optional reading aids; Font Cell is compact and opaque enough for legibility. Retain the standard accessible zoom slider until a rotary replacement is physically tested.
 
 **Motion:** direct gesture-driven movement; no incessant rotating outlines, animated text, thick neon or moving grid. Preview thumbnails and onion comparison only when explicitly useful. No claim of physically accurate GPU refraction; gradients approximate the optical material at a low rendering cost.
 

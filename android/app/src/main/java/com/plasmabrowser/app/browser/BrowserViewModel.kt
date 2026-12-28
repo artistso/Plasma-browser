@@ -382,6 +382,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 url = url,
                 isLoading = true,
                 progress = 8,
+                navigationFailure = null,
                 category = CellCategory.fromUrl(url, it.speaking),
             )
         }
@@ -459,7 +460,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun onPageStarted(tabId: String, url: String) {
         updateTab(tabId) {
-            it.copy(url = url, isLoading = true, progress = 12, category = CellCategory.fromUrl(url, it.speaking))
+            it.copy(url = url, isLoading = true, progress = 12, navigationFailure = null, category = CellCategory.fromUrl(url, it.speaking))
         }
         if (tabId == _uiState.value.selectedTabId) {
             _uiState.update { it.copy(addressText = if (UrlResolver.isHome(url)) "" else url) }
@@ -474,6 +475,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 url = url,
                 title = safeTitle,
+                navigationFailure = null,
                 isLoading = false,
                 progress = 100,
                 canGoBack = canGoBack,
@@ -501,13 +503,33 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         persistWorkspace()
     }
 
+    fun onPageError(tabId: String, failure: NavigationFailure, canGoBack: Boolean, canGoForward: Boolean) {
+        // A failed load must not be recorded as a visited page or dispatched as a successful
+        // page finish. Remove snapshots from the previous document so overview is truthful.
+        updateTab(tabId) {
+            it.copy(url = failure.url, title = "Couldn't load Cell",
+                isLoading = false, progress = 0, navigationFailure = failure,
+                canGoBack = canGoBack, canGoForward = canGoForward)
+        }
+        _uiState.update { state ->
+            state.copy(snapshots = state.snapshots - tabId,
+                addressText = if (state.selectedTabId == tabId) failure.url else state.addressText)
+        }
+        persistWorkspace()
+    }
+
+    fun retryPage(tabId: String) {
+        val failure = _uiState.value.tabs.firstOrNull { it.id == tabId }?.navigationFailure ?: return
+        if (failure.canRetry) navigate(tabId, failure.url)
+    }
+
     fun onProgress(tabId: String, progress: Int) {
-        updateTab(tabId) { it.copy(progress = progress, isLoading = progress < 100) }
+        updateTab(tabId) { if (it.navigationFailure != null) it else it.copy(progress = progress, isLoading = progress < 100) }
     }
 
     fun onTitle(tabId: String, title: String) {
         if (title.isBlank()) return
-        updateTab(tabId) { it.copy(title = title) }
+        updateTab(tabId) { if (it.navigationFailure != null) it else it.copy(title = title) }
     }
 
     fun toggleDesktopSite() {

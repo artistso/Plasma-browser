@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +48,7 @@ import com.plasmabrowser.app.browser.BrowserTab
 import com.plasmabrowser.app.browser.BrowserViewModel
 import com.plasmabrowser.app.browser.CanvasMode
 import com.plasmabrowser.app.browser.LibraryPane
+import com.plasmabrowser.app.browser.NavigationFailure
 import com.plasmabrowser.app.browser.PlasmaWebView
 import com.plasmabrowser.app.browser.SidePanel
 import com.plasmabrowser.app.browser.UrlResolver
@@ -112,6 +114,10 @@ fun BrowserScreen(
                     canGoForward: Boolean,
                 ) {
                     viewModel.onPageFinished(tabId, url, title, canGoBack, canGoForward)
+                }
+
+                override fun onPageError(tabId: String, failure: NavigationFailure, canGoBack: Boolean, canGoForward: Boolean) {
+                    viewModel.onPageError(tabId, failure, canGoBack, canGoForward)
                 }
 
                 override fun onProgress(tabId: String, progress: Int) {
@@ -299,6 +305,7 @@ fun BrowserScreen(
             onSelectTab = viewModel::selectTab,
             onFocusTab = viewModel::focusTab,
             onCloseTab = viewModel::closeTab,
+            onRetryTab = viewModel::retryPage,
             onMoveTab = viewModel::moveTab,
             onResizeTab = viewModel::resizeTab,
             onToggleMembrane = viewModel::toggleMembrane,
@@ -347,7 +354,8 @@ fun BrowserScreen(
             onForward = { webViews[state.selectedTabId]?.webView?.goForward() },
             onReloadOrStop = {
                 val holder = webViews[state.selectedTabId]
-                if (selected?.isLoading == true) holder?.webView?.stopLoading() else holder?.webView?.reload()
+                if (selected?.isLoading == true) holder?.webView?.stopLoading() else if (selected?.navigationFailure != null) viewModel.retryPage(state.selectedTabId)
+                else holder?.reload()
             },
             onNewTab = { viewModel.openTab() },
             onNewPrivateTab = { viewModel.openTab(privateTab = true) },
@@ -403,16 +411,18 @@ fun BrowserScreen(
             onResetRotation = viewModel::resetCanvasRotation,
         )
         if (state.sidePanel != SidePanel.None) {
+            val compactFont = state.sidePanel == SidePanel.Font
+            val shape = RoundedCornerShape(if (compactFont) 32.dp else 72.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
-                    .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(72.dp))
-                    .background(palette.navy.copy(alpha = 0.90f))
-                    .border(1.dp, palette.accent.copy(alpha = 0.34f), RoundedCornerShape(72.dp))
-                    .padding(horizontal = 14.dp, vertical = 25.dp),
+                    .then(if (compactFont) Modifier.heightIn(max = minOf(maxHeight * 0.82f, 460.dp)) else Modifier.fillMaxHeight(0.82f))
+                    .clip(shape)
+                    .background(if (compactFont) palette.navy.copy(alpha = 1f) else palette.navy.copy(alpha = 0.90f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.34f), shape)
+                    .padding(horizontal = if (compactFont) 12.dp else 14.dp, vertical = if (compactFont) 12.dp else 25.dp),
             ) {
                 when (state.sidePanel) {
                     SidePanel.Engine -> EnginePanel(

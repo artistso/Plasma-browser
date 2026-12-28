@@ -4,7 +4,7 @@ Plasma Browser is a tablet-first Android browser plus a rebranded import of the 
 
 The installable deliverable is the Android APK. The engine tree is included so the tablet app can talk to a running `plasma-browser` HTTP/CDP server.
 
-**0.6.2-optical-alpha:** fluid optical glass design layered on the 0.6.1-alpha security hardening. Ordinary pages still use Android WebView. Private Cells are paused until isolated ephemeral profiles are proven. The separate Blood Browser engine is experimental and unaudited; never use it for logins, secrets or sensitive pages. See [hardening and hardware acceptance](docs/HARDENING.md).
+**0.6.3-cytoplasmic-alpha:** native network failure Cells and compact Font Cell layered on the 0.6.2 optical glass design and 0.6.1 security hardening. Ordinary pages still use Android WebView. Private Cells are paused until isolated ephemeral profiles are proven. The separate Blood Browser engine is experimental and unaudited; never use it for logins, secrets or sensitive pages. See [hardening and hardware acceptance](docs/HARDENING.md).
 
 ## Repository layout
 
@@ -26,6 +26,7 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **Dock and rotation:** a compact circular dock keeps Back, Address, New Cell, and Tools close. Expand the dock to fan the remaining orbs. Two-finger twist rotates the canvas to any angle; Settings or the dock's Upright action resets it. New and restored Cells use true circular membranes.
 - **Circular restyle:** optional, off by default. When enabled, eligible page buttons, inputs, cards, avatars, and badges get a gentle pill/circle restyle. Canvas, video, WebGL, iframes, and blocked pages are left alone, and the restyle reverses without a reload.
 - **Themes:** Chrono Plasma, Pumpkin Patch, Fiona's Apples, Earth Bugs, Glass Horizon, and Copic Bench. Changing a theme recolors the cytoplasm, puck rings, and the drawing Copic bench.
+- **Failed navigation:** network failures in the main frame show a native dark Cell with the failed destination and Retry for HTTP(S); failed loads are not added to successful page history. TLS exceptions are never offered. The internal home alias resolves to the local page.
 - **Nerd type:** page text can use restrained reading typography, underlined links and a quiet reading rail without scanlines or square overlays. Toggle it from the Font puck.
 - **Studio:** S-Pen draws on the background with Jetpack Ink. Drawing puck colors follow the active Copic theme. Finger pans unless finger-draw is on. Two-finger tap undoes, three-finger tap redoes.
 - **Synapses:** connect Cells so opening a child Cell or running an Engine extract can stream Markdown downstream (RNA seam). Workspaces persist locally as a DNA time-capsule.

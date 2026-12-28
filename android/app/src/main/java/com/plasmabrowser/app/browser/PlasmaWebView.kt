@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Message
+import android.net.http.SslError
 import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
@@ -14,6 +15,8 @@ import android.graphics.Outline
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.webkit.SslErrorHandler
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,6 +36,7 @@ class PlasmaWebView(
     interface Callbacks {
         fun onPageStarted(tabId: String, url: String)
         fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean)
+        fun onPageError(tabId: String, failure: NavigationFailure, canGoBack: Boolean, canGoForward: Boolean)
         fun onProgress(tabId: String, progress: Int)
         fun onTitle(tabId: String, title: String)
         fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?)
@@ -43,6 +47,7 @@ class PlasmaWebView(
     }
 
     val webView: WebView = WebView(context)
+    private val navigation = MainFrameNavigation()
     private var customView: View? = null
     private var lensRound: Boolean? = null
     private var fontCss: String = FontFace.SANS.css
@@ -95,20 +100,40 @@ class PlasmaWebView(
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
-                return !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("plasma://") || url.startsWith("about:") || url.startsWith("data:"))
+                if (request.isForMainFrame && UrlResolver.isHome(url)) {
+                    load(UrlResolver.HOME_URL)
+                    return true
+                }
+                // Only the native home route may handle plasma://; do not send the
+                // internal alias to DNS or permit subframes to navigate the app.
+                if (UrlResolver.isHome(url)) return true
+                return !(url.startsWith("http://") || url.startsWith("https://") || url.startsWith("about:") || url.startsWith("data:"))
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                callbacks.onPageStarted(tabId, url)
+                if (navigation.started(url)) callbacks.onPageStarted(tabId, UrlResolver.canonicalUrl(url))
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                navigation.fail(request.isForMainFrame, request.url.toString(),
+                    FailureReason.fromWebViewCode(error.errorCode))?.let { publishFailure(view, it) }
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                // Never bypass WebView's TLS policy. Subresource TLS failures remain blocked
+                // without replacing an otherwise successful main-frame document.
+                handler.cancel()
+                navigation.failTlsIfCurrent(error.url)?.let { publishFailure(view, it) }
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (!navigation.mayFinish(url)) return
                 applyLiveFont(view)
                 view.evaluateJavascript(NerdType.overlayScript(nerdType), null)
                 view.evaluateJavascript(CircularRestyle.scriptFor(circularRestyle), null)
                 callbacks.onPageFinished(
                     tabId,
-                    url,
+                    UrlResolver.canonicalUrl(url),
                     view.title.orEmpty(),
                     view.canGoBack(),
                     view.canGoForward(),
@@ -117,11 +142,11 @@ class PlasmaWebView(
         }
         view.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
-                callbacks.onProgress(tabId, newProgress)
+                if (navigation.failure == null) callbacks.onProgress(tabId, newProgress)
             }
 
             override fun onReceivedTitle(view: WebView, title: String?) {
-                callbacks.onTitle(tabId, title.orEmpty())
+                if (navigation.failure == null) callbacks.onTitle(tabId, title.orEmpty())
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -150,6 +175,10 @@ class PlasmaWebView(
             callbacks.onLongPressHit(tabId, hit.type, hit.extra)
             false
         }
+    }
+
+    private fun publishFailure(view: WebView, failure: NavigationFailure) {
+        callbacks.onPageError(tabId, failure, view.canGoBack(), view.canGoForward())
     }
 
     fun applyDesktopSite(enabled: Boolean, defaultUa: String) {
@@ -209,18 +238,32 @@ class PlasmaWebView(
     }
 
     fun load(url: String) {
+        navigation.begin(url)
         if (UrlResolver.isHome(url)) {
-            webView.loadDataWithBaseURL("https://plasma.browser/home", HomePage.html, "text/html", "utf-8", UrlResolver.HOME_URL)
+            webView.loadDataWithBaseURL(UrlResolver.HOME_BASE_URL, HomePage.html, "text/html", "utf-8", UrlResolver.HOME_URL)
         } else {
             webView.loadUrl(url)
         }
     }
 
     fun loadHtml(html: String, baseUrl: String = "https://plasma.browser/engine") {
+        navigation.begin(baseUrl)
         webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
+    fun reload() {
+        val failure = navigation.failure
+        if (failure != null) {
+            if (failure.canRetry) load(failure.url)
+        } else if (UrlResolver.isHome(navigation.currentUrl)) {
+            load(UrlResolver.HOME_URL)
+        } else {
+            webView.reload()
+        }
+    }
+
     fun captureText(callback: (String?) -> Unit) {
+        if (navigation.failure != null) { callback(null); return }
         webView.evaluateJavascript(
             "(function(){return document.body ? document.body.innerText : '';})();",
         ) { value ->
@@ -229,6 +272,7 @@ class PlasmaWebView(
     }
 
     fun captureSnapshot(): Bitmap? {
+        if (navigation.failure != null) return null
         val width = webView.width
         val height = webView.height
         if (width <= 0 || height <= 0) return null
@@ -246,6 +290,7 @@ class PlasmaWebView(
     }
 
     fun highlightSentence(sentence: String) {
+        if (navigation.failure != null) return
         val escaped = sentence.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
         webView.evaluateJavascript(
             """
@@ -311,7 +356,7 @@ class PlasmaWebView(
             accentAltHex = palette.cssHex(palette.accentAltHex),
             inkHex = palette.cssHex(palette.inkHex),
             cytoplasmHex = palette.cssHex(palette.cytoplasmHex),
-            fontFamily = if (nerdType) "'Share Tech Mono',$family" else family,
+            fontFamily = family,
             enabled = nerdType,
         )
         val escaped = css.replace("\\", "\\\\").replace("'", "\\'")

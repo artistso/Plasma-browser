@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -120,6 +121,7 @@ fun InfiniteCanvas(
     onSelectTab: (String) -> Unit,
     onFocusTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
+    onRetryTab: (String) -> Unit,
     onMoveTab: (String, Double, Double) -> Unit,
     onResizeTab: (String, Double, Double) -> Unit,
     onToggleMembrane: (String) -> Unit,
@@ -335,7 +337,39 @@ fun InfiniteCanvas(
                                 .clip(if (interactive) RoundedCornerShape(percent = 8) else CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (!interactive && (snapshot != null || lod)) {
+                            val failure = tab.navigationFailure
+                            if (failure != null) {
+                                // Native state, not an HTML page with the failed site's origin.
+                                Column(
+                                    modifier = Modifier.fillMaxSize()
+                                        .background(palette.navy)
+                                        .then(if (interactive) Modifier else Modifier.pointerInput(tab.id, connectingFromId) {
+                                            detectTapGestures(onTap = {
+                                                if (connectingFromId != null) onCompleteConnect(tab.id) else onFocusTab(tab.id)
+                                            })
+                                        })
+                                        .padding(if (diameter < 260f) 8.dp else 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text("Couldn't load Cell", color = palette.ink,
+                                        fontWeight = FontWeight.SemiBold, fontSize = if (interactive) 18.sp else 12.sp,
+                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (interactive) {
+                                        Text(failure.reason.explanation, color = palette.muted,
+                                            fontSize = 13.sp, textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(top = 8.dp))
+                                        Text(failure.url, color = palette.ink, fontSize = 12.sp,
+                                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 8.dp))
+                                        if (failure.canRetry) {
+                                            TextButton(onClick = { onRetryTab(tab.id) }) {
+                                                Text("Retry", color = palette.accent)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (!interactive && (snapshot != null || lod)) {
                                 if (snapshot != null) {
                                     Image(snapshot.asImageBitmap(), contentDescription = null,
                                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -374,7 +408,7 @@ fun InfiniteCanvas(
                                     },
                                 )
                             }
-                            if (onion && snapshot != null) {
+                            if (failure == null && onion && snapshot != null) {
                                 Image(snapshot.asImageBitmap(), contentDescription = "Onion skin comparison",
                                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                                     alpha = timeline?.onionOpacity ?: 0.38f)
