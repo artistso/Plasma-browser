@@ -60,11 +60,12 @@ import com.plasmabrowser.app.canvas.CameraState
 import com.plasmabrowser.app.canvas.TabFrame
 import com.plasmabrowser.app.ui.liquid.liquidPuckCluster
 import com.plasmabrowser.app.ui.theme.CellAmber
-import com.plasmabrowser.app.ui.theme.CellCyan
 import com.plasmabrowser.app.ui.theme.CellEmerald
 import com.plasmabrowser.app.ui.theme.CellMagenta
 import com.plasmabrowser.app.ui.theme.CellViolet
+import com.plasmabrowser.app.ui.theme.CopicSwatch
 import com.plasmabrowser.app.ui.theme.IceBlue
+import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
 import com.plasmabrowser.app.ui.theme.Navy
 import com.plasmabrowser.app.ui.theme.NavyRaised
 import kotlin.math.cos
@@ -77,20 +78,22 @@ fun Puck(
     contentDescription: String,
     onClick: () -> Unit,
     active: Boolean = false,
-    ring: Color = CellCyan,
+    ring: Color? = null,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalPlasmaPalette.current
+    val resolved = ring ?: palette.accent
     Box(
         modifier = modifier
             .size(58.dp)
             .shadow(12.dp, CircleShape)
             .clip(CircleShape)
-            .background(if (active) ring.copy(alpha = 0.92f) else NavyRaised)
-            .border(2.dp, if (active) Color.White else ring.copy(alpha = 0.7f), CircleShape)
+            .background(if (active) resolved.copy(alpha = 0.92f) else palette.navyRaised)
+            .border(2.dp, if (active) Color.White else resolved.copy(alpha = 0.7f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = if (active) Color.Black else IceBlue)
+        Icon(icon, contentDescription = contentDescription, tint = if (active) Color.Black else palette.ink)
     }
 }
 
@@ -100,19 +103,21 @@ fun GlyphPuck(
     contentDescription: String,
     onClick: () -> Unit,
     active: Boolean = false,
-    ring: Color = CellCyan,
+    ring: Color? = null,
 ) {
+    val palette = LocalPlasmaPalette.current
+    val resolved = ring ?: palette.accent
     Box(
         modifier = Modifier
             .size(58.dp)
             .shadow(12.dp, CircleShape)
             .clip(CircleShape)
-            .background(if (active) ring.copy(alpha = 0.92f) else NavyRaised)
-            .border(2.dp, ring.copy(alpha = 0.75f), CircleShape)
+            .background(if (active) resolved.copy(alpha = 0.92f) else palette.navyRaised)
+            .border(2.dp, resolved.copy(alpha = 0.75f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, color = if (active) Color.Black else IceBlue, fontSize = 18.sp)
+        Text(glyph, color = if (active) Color.Black else palette.ink, fontSize = 18.sp)
     }
 }
 
@@ -128,6 +133,9 @@ fun CanvasPucks(
     studioActive: Boolean,
     fingerDraw: Boolean,
     fontZoom: Int,
+    drawingSwatches: List<CopicSwatch>,
+    brushColor: Color,
+    statusMessage: String?,
     customPucks: List<CustomPuck>,
     frames: List<TabFrame>,
     tabs: List<BrowserTab>,
@@ -156,12 +164,15 @@ fun CanvasPucks(
     onOpenReadAloud: () -> Unit,
     onOpenGoogle: () -> Unit,
     onOpenForge: () -> Unit,
+    onOpenTheme: () -> Unit,
+    onBrushColor: (Color) -> Unit,
     onToggleFingerDraw: () -> Unit,
     onCycleCategory: () -> Unit,
     onRunCustomPuck: (CustomPuck) -> Unit,
     onTeleport: (Double, Double) -> Unit,
     onFontNudge: (Int) -> Unit,
 ) {
+    val palette = LocalPlasmaPalette.current
     var leftOffset by remember { mutableStateOf(Offset.Zero) }
     var rightOffset by remember { mutableStateOf(Offset.Zero) }
     var orbitOpen by remember { mutableStateOf(false) }
@@ -177,7 +188,7 @@ fun CanvasPucks(
             contentDescription = "Cell count",
             onClick = onToggleOverview,
             active = canvasMode == CanvasMode.Overview,
-            ring = CellCyan,
+            ring = palette.accent,
         )
 
         Column(
@@ -211,18 +222,19 @@ fun CanvasPucks(
                     items = listOf(
                         FanItem("P", "Private Cell", CellViolet, onNewPrivateTab),
                         FanItem("★", "Bookmark", CellAmber, onToggleBookmark),
-                        FanItem("H", "History", CellCyan, onOpenHistory),
-                        FanItem("B", "Bookmarks", CellCyan, onOpenBookmarks),
-                        FanItem("D", "Downloads", CellCyan, onOpenDownloads),
+                        FanItem("H", "History", palette.accent, onOpenHistory),
+                        FanItem("B", "Bookmarks", palette.accent, onOpenBookmarks),
+                        FanItem("D", "Downloads", palette.accent, onOpenDownloads),
                         FanItem("E", "Engine", CellEmerald, onOpenEngine),
-                        FanItem("S", "Studio", CellViolet, onOpenStudio),
-                        FanItem("F", "Font", CellCyan, onOpenFont),
+                        FanItem("S", "Studio", palette.accentAlt, onOpenStudio),
+                        FanItem("F", "Font", palette.accent, onOpenFont),
+                        FanItem("T", "Theme", palette.rings.getOrElse(2) { palette.accent }, onOpenTheme),
                         FanItem("A", "Read aloud", CellMagenta, onOpenReadAloud),
                         FanItem("G", "Google", CellAmber, onOpenGoogle),
                         FanItem("+", "Forge", CellViolet, onOpenForge),
-                        FanItem("C", "Recolor", tab?.category?.color ?: CellCyan, onCycleCategory),
-                        FanItem("✎", "Finger draw", CellViolet, onToggleFingerDraw),
-                        FanItem("⚙", "Settings", IceBlue, onOpenSettings),
+                        FanItem("C", "Recolor", tab?.category?.color ?: palette.accent, onCycleCategory),
+                        FanItem("✎", "Finger draw", palette.accentAlt, onToggleFingerDraw),
+                        FanItem("⚙", "Settings", palette.ink, onOpenSettings),
                     ),
                 )
             }
@@ -230,7 +242,7 @@ fun CanvasPucks(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Puck(Icons.Filled.Search, "Address", onToggleAddress, active = addressOpen)
                 Puck(Icons.Filled.Add, "New Cell", onNewTab)
-                Puck(Icons.Filled.Brush, "Studio", onOpenStudio, active = studioActive, ring = CellViolet)
+                Puck(Icons.Filled.Brush, "Studio", onOpenStudio, active = studioActive, ring = palette.accentAlt)
                 Puck(Icons.Filled.MoreHoriz, "Tools", {
                     onToggleTools()
                     orbitOpen = !orbitOpen
@@ -266,40 +278,75 @@ fun CanvasPucks(
                     Icon(
                         Icons.Filled.Search,
                         contentDescription = if (UrlResolver.isSecure(tab?.url.orEmpty())) "HTTPS" else "Search",
-                        tint = IceBlue,
+                        tint = palette.accent,
                     )
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { onSubmitAddress() }),
                 shape = CircleShape,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CellCyan,
-                    unfocusedBorderColor = Color(0xFF1E4A7A),
-                    focusedContainerColor = Navy,
-                    unfocusedContainerColor = Navy,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.accent.copy(alpha = 0.35f),
+                    focusedContainerColor = palette.navy,
+                    unfocusedContainerColor = palette.navy,
                 ),
             )
         }
 
         if (studioActive) {
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (fingerDraw) "Studio · finger draw" else "Studio · S-Pen draws, finger pans",
+                    color = palette.accentAlt,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.navy.copy(alpha = 0.8f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    drawingSwatches.take(8).forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(swatch.color)
+                                .border(
+                                    width = if (swatch.color == brushColor) 3.dp else 1.dp,
+                                    color = if (swatch.color == brushColor) Color.White else palette.ink.copy(alpha = 0.35f),
+                                    shape = CircleShape,
+                                )
+                                .clickable { onBrushColor(swatch.color) },
+                        )
+                    }
+                }
+            }
+        }
+
+        statusMessage?.let { message ->
             Text(
-                text = if (fingerDraw) "Studio · finger draw" else "Studio · S-Pen draws, finger pans",
-                color = CellViolet,
+                text = message,
+                color = palette.ink,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
                     .clip(CircleShape)
-                    .background(Navy.copy(alpha = 0.8f))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .background(palette.navy.copy(alpha = 0.82f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
 
         Text(
             text = "$fontZoom%",
-            color = IceBlue,
+            color = palette.accent,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .clip(CircleShape)
-                .background(Navy.copy(alpha = 0.7f))
+                .background(palette.navy.copy(alpha = 0.7f))
                 .pointerInput(fontZoom) {
                     detectDragGestures { change, drag ->
                         change.consume()
@@ -344,7 +391,7 @@ private fun DragHandle(onDrag: (Offset) -> Unit) {
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(NavyRaised)
+            .background(LocalPlasmaPalette.current.navyRaised)
             .pointerInput(Unit) {
                 detectDragGestures { change, drag ->
                     change.consume()
@@ -353,7 +400,7 @@ private fun DragHandle(onDrag: (Offset) -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text("⋮", color = IceBlue)
+        Text("⋮", color = LocalPlasmaPalette.current.accent)
     }
 }
 
@@ -367,13 +414,14 @@ fun RadarMinimap(
     onTeleport: (Double, Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalPlasmaPalette.current
     val categories = tabs.associate { it.id to it.category.color }
     Box(
         modifier = modifier
             .size(92.dp)
             .clip(CircleShape)
-            .background(Navy.copy(alpha = 0.78f))
-            .border(2.dp, CellCyan.copy(alpha = 0.6f), CircleShape)
+            .background(palette.navy.copy(alpha = 0.78f))
+            .border(2.dp, palette.accent.copy(alpha = 0.6f), CircleShape)
             .pointerInput(frames, camera) {
                 detectDragGestures(
                     onDragStart = { offset ->
@@ -397,7 +445,7 @@ fun RadarMinimap(
             frames.forEach { frame ->
                 val x = (((frame.centerX - left) / worldW) * size.width).toFloat()
                 val y = (((frame.centerY - top) / worldH) * size.height).toFloat()
-                drawCircle(categories[frame.tabId] ?: CellCyan, radius = 6f, center = Offset(x, y))
+                drawCircle(categories[frame.tabId] ?: palette.accent, radius = 6f, center = Offset(x, y))
             }
             val camX = (((camera.x + viewportWidth / camera.scale / 2.0 - left) / worldW) * size.width).toFloat()
             val camY = (((camera.y + viewportHeight / camera.scale / 2.0 - top) / worldH) * size.height).toFloat()

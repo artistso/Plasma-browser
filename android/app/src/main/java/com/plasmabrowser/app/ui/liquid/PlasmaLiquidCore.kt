@@ -40,8 +40,9 @@ import com.plasmabrowser.app.browser.CellCategory
 import com.plasmabrowser.app.browser.SynapseEdge
 import com.plasmabrowser.app.canvas.CameraState
 import com.plasmabrowser.app.canvas.TabFrame
-import com.plasmabrowser.app.ui.theme.CellCyan
-import com.plasmabrowser.app.ui.theme.Cytoplasm
+import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 private const val LIQUID_METABALL_AGSL = """
@@ -81,6 +82,7 @@ fun CytoplasmField(
     density: Float,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalPlasmaPalette.current
     val infinite = rememberInfiniteTransition(label = "cytoplasm")
     val breathe by infinite.animateFloat(
         initialValue = 0.35f,
@@ -88,9 +90,41 @@ fun CytoplasmField(
         animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "cellBreathe",
     )
+    val spin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(28000, easing = LinearEasing)),
+        label = "chronoSpin",
+    )
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(Cytoplasm)
+        drawRect(palette.cytoplasm)
         val fade = ((camera.scale - 0.18f) / 0.9f).coerceIn(0.12f, 1f) * breathe
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val maxR = min(size.width, size.height) * 0.48f
+        palette.rings.forEachIndexed { index, color ->
+            val radius = maxR * (0.28f + index * 0.11f)
+            drawCircle(
+                color = color.copy(alpha = 0.10f + 0.06f * breathe),
+                radius = radius,
+                center = Offset(cx, cy),
+                style = Stroke(width = 10f + index * 1.4f),
+            )
+            val ticks = 48 + index * 6
+            rotate(degrees = spin * if (index % 2 == 0) 1f else -0.6f, pivot = Offset(cx, cy)) {
+                repeat(ticks) { tick ->
+                    val angle = Math.toRadians((tick * 360.0) / ticks)
+                    val inner = radius - 8f
+                    val outer = radius + if (tick % 6 == 0) 16f else 7f
+                    drawLine(
+                        color = color.copy(alpha = 0.28f * fade),
+                        start = Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
+                        end = Offset(cx + cos(angle).toFloat() * outer, cy + sin(angle).toFloat() * outer),
+                        strokeWidth = if (tick % 6 == 0) 2.4f else 1.1f,
+                    )
+                }
+            }
+        }
         val step = (72f * camera.scale * density).coerceAtLeast(18f)
         val originX = -(((camera.x * camera.scale * density) % step).toFloat())
         val originY = -(((camera.y * camera.scale * density) % step).toFloat())
@@ -101,8 +135,9 @@ fun CytoplasmField(
             var col = 0
             while (x < size.width + step) {
                 val wobble = sin((camera.x + col) * 0.01 + (camera.y + row) * 0.013).toFloat()
+                val tint = palette.rings[(row + col).mod(palette.rings.size)]
                 drawCircle(
-                    color = CellCyan.copy(alpha = 0.10f * fade),
+                    color = tint.copy(alpha = 0.12f * fade),
                     radius = (2.4f + wobble).coerceAtLeast(1.2f),
                     center = Offset(x, y),
                 )
@@ -144,6 +179,7 @@ fun PlasmaCellMembrane(
         animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "ringPulse",
     )
+    val palette = LocalPlasmaPalette.current
     val shape = RoundedCornerShape(percent = cornerPercent)
     val baseColor = category.color
     Box(
@@ -159,6 +195,10 @@ fun PlasmaCellMembrane(
                 )
                 onDrawWithContent {
                     drawContent()
+                    drawRoundRect(
+                        color = palette.accent.copy(alpha = (if (selected) 0.28f else 0.12f) * pulse),
+                        style = Stroke(width = strokePx * 3.4f),
+                    )
                     drawRoundRect(
                         color = baseColor.copy(alpha = (if (selected) 0.34f else 0.18f) * pulse),
                         style = Stroke(width = strokePx * 2.6f),
@@ -191,6 +231,7 @@ fun AnimatedNodeConnectorsOverlay(
     density: Float,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
+    val palette = LocalPlasmaPalette.current
     val infinite = rememberInfiniteTransition(label = "synapseLoop")
     val phase by infinite.animateFloat(
         initialValue = 96f,
@@ -216,8 +257,8 @@ fun AnimatedNodeConnectorsOverlay(
                 moveTo(start.x, start.y)
                 cubicTo(start.x + dx, start.y, end.x - dx, end.y, end.x, end.y)
             }
-            val source = categories[edge.fromId]?.color ?: CellCyan
-            val target = categories[edge.toId]?.color ?: CellCyan
+            val source = categories[edge.fromId]?.color ?: palette.accent
+            val target = categories[edge.toId]?.color ?: palette.accentAlt
             val gradient = Brush.linearGradient(listOf(source, target), start, end)
             drawPath(path, brush = gradient, alpha = 0.32f, style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round))
             drawPath(

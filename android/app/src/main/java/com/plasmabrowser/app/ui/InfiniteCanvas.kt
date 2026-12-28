@@ -41,12 +41,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.viewinterop.AndroidView
 import com.plasmabrowser.app.browser.BrowserTab
 import com.plasmabrowser.app.browser.CanvasMode
@@ -62,10 +71,9 @@ import com.plasmabrowser.app.studio.StudioInkLayer
 import com.plasmabrowser.app.ui.liquid.AnimatedNodeConnectorsOverlay
 import com.plasmabrowser.app.ui.liquid.CytoplasmField
 import com.plasmabrowser.app.ui.liquid.PlasmaCellMembrane
-import com.plasmabrowser.app.ui.theme.CellViolet
-import com.plasmabrowser.app.ui.theme.Cytoplasm
 import com.plasmabrowser.app.ui.theme.IceBlue
-import com.plasmabrowser.app.ui.theme.Navy
+import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
+import com.plasmabrowser.app.ui.theme.OrbitronFamily
 import kotlin.math.roundToInt
 
 @Composable
@@ -107,6 +115,7 @@ fun InfiniteCanvas(
     onRedo: () -> Unit,
 ) {
     val density = LocalDensity.current.density
+    val palette = LocalPlasmaPalette.current
     val cameraState = rememberUpdatedState(camera)
     val framesState = rememberUpdatedState(frames)
     val modeState = rememberUpdatedState(canvasMode)
@@ -115,7 +124,7 @@ fun InfiniteCanvas(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Cytoplasm)
+            .background(palette.cytoplasm)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -220,7 +229,7 @@ fun InfiniteCanvas(
                             }
                             .requiredSize((frame.width * scale).dp, (frame.height * scale).dp),
                     ) {
-                        Column(modifier = Modifier.fillMaxSize().background(Navy.copy(alpha = 0.92f))) {
+                        Column(modifier = Modifier.fillMaxSize().background(palette.navy.copy(alpha = 0.92f))) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -249,12 +258,11 @@ fun InfiniteCanvas(
                                     .padding(horizontal = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = tab.title.ifBlank { "New Cell" },
-                                    color = tab.category.color,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontSize = (14f * scale).coerceIn(11f, 18f).sp,
+                                PlasmaCellTitle(
+                                    title = tab.title.ifBlank { "New Cell" },
+                                    accent = tab.category.color,
+                                    alt = palette.accentAlt,
+                                    scale = scale,
                                     modifier = Modifier.align(Alignment.CenterStart).padding(end = 72.dp),
                                 )
                                 IconButton(
@@ -359,7 +367,7 @@ fun InfiniteCanvas(
                     .offset { IntOffset((x * density).roundToInt(), (y * density).roundToInt()) }
                     .size(132.dp)
                     .clip(CircleShape)
-                    .background(CellViolet.copy(alpha = 0.88f))
+                    .background(palette.accentAlt.copy(alpha = 0.88f))
                     .padding(14.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -382,4 +390,38 @@ fun InfiniteCanvas(
             )
         }
     }
+}
+
+@Composable
+private fun PlasmaCellTitle(
+    title: String,
+    accent: Color,
+    alt: Color,
+    scale: Float,
+    modifier: Modifier = Modifier,
+) {
+    val infinite = rememberInfiniteTransition(label = "cellTitle")
+    val shift by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "titleShift",
+    )
+    Text(
+        text = title,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            brush = Brush.linearGradient(
+                colors = listOf(accent, Color.White, alt, accent),
+                start = androidx.compose.ui.geometry.Offset(shift * 180f, 0f),
+                end = androidx.compose.ui.geometry.Offset(shift * 180f + 220f, 40f),
+            ),
+            fontFamily = OrbitronFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (14f * scale).coerceIn(11f, 18f).sp,
+            letterSpacing = 0.8.sp,
+        ),
+        modifier = modifier,
+    )
 }

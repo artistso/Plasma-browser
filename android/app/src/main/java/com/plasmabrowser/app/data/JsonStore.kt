@@ -121,6 +121,24 @@ class JsonStore(context: Context) {
         prefs.edit().putString(KEY_PUCKS, json.encodeToString(pucks)).apply()
     }
 
+    fun loadThemeId(): String = prefs.getString(KEY_THEME, "chrono") ?: "chrono"
+
+    fun saveThemeId(themeId: String) {
+        prefs.edit().putString(KEY_THEME, themeId).apply()
+    }
+
+    fun loadNerdType(): Boolean = prefs.getBoolean(KEY_NERD_TYPE, true)
+
+    fun saveNerdType(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NERD_TYPE, enabled).apply()
+    }
+
+    fun loadBrushColor(): Long = prefs.getLong(KEY_BRUSH, 0xFF00A3E0)
+
+    fun saveBrushColor(colorHex: Long) {
+        prefs.edit().putLong(KEY_BRUSH, colorHex).apply()
+    }
+
     private fun <T> readArray(key: String, map: (JSONObject) -> T): List<T> {
         val raw = prefs.getString(key, "[]") ?: "[]"
         return try {
@@ -148,5 +166,8 @@ class JsonStore(context: Context) {
         private const val KEY_ENGINE = "engine"
         private const val KEY_WORKSPACE = "workspace"
         private const val KEY_PUCKS = "custom_pucks"
+        private const val KEY_THEME = "theme_id"
+        private const val KEY_NERD_TYPE = "nerd_type"
+        private const val KEY_BRUSH = "brush_color"
     }
 }

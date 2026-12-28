@@ -19,8 +19,10 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **ABI:** `arm64-v8a`
 - **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
 - **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
-- **UI:** cytoplasm infinite canvas (`#050B14`). Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Pinch to zoom, drag empty space to pan, drag a Cell rim to move it, and double-tap the rim to morph between a circle and a reachable pod. Floating radial pucks replace the top tab strip and side toolbars.
-- **Studio:** S-Pen draws on the background with Jetpack Ink. Finger pans unless finger-draw is on. Two-finger tap undoes, three-finger tap redoes.
+- **UI:** plasma cytoplasm canvas (`#07060F`) with chrono-dial rings, Copic marker themes, and Orbitron / Share Tech Mono type. Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Pinch to zoom, drag empty space to pan, drag a Cell rim to move it, and double-tap the rim to morph between a circle and a reachable pod. Floating radial pucks replace the top tab strip and side toolbars. Status stays on the canvas; the browser does not raise toaster pop-ups.
+- **Themes:** Chrono Plasma, Pumpkin Patch, Fiona's Apples, Earth Bugs, Glass Horizon, and Copic Bench. Changing a theme recolors the cytoplasm, puck rings, and the drawing Copic bench.
+- **Nerd type:** page text gets animated headings, link underlines, selection glow, scanline overlays, and a reading rail. Toggle it from the Font puck.
+- **Studio:** S-Pen draws on the background with Jetpack Ink. Drawing puck colors follow the active Copic theme. Finger pans unless finger-draw is on. Two-finger tap undoes, three-finger tap redoes.
 - **Synapses:** connect Cells so opening a child Cell or running an Engine extract can stream Markdown downstream (RNA seam). Workspaces persist locally as a DNA time-capsule.
 - **Engine bridge:** a puck panel that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
 
@@ -87,3 +89,7 @@ curl http://127.0.0.1:9222/v1/markdown \
 ## Attribution
 
 The `engine/` tree is derived from Blood Browser by Context.dev and Blood Browser contributors, MIT licensed. See `engine/LICENSE`, `engine/THIRD-PARTY.md`, and `engine/UNICODE-LICENSE.txt`.
+
+Plasma Browser is dedicated to two kitty cats: the sonshine, Pumpkin Patch, and the universe, Fiona's Apples. It also credits Kit Langton and Anomaly for the Blood language, Yahia Bakour and Context.dev for Blood Browser, the bugs called Earth, Arena AI, Grok Bot, and GitHub. Studio socials: [github.com/artistso](https://github.com/artistso), [soquarky.com](https://www.soquarky.com), and [x.com/soquarky](https://x.com/soquarky).
+
+Orbitron and Share Tech Mono are bundled under the SIL Open Font License. See `android/app/src/main/assets/fonts/OFL.txt`.

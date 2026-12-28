@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.plasmabrowser.app.browser.BrowserViewModel
 import com.plasmabrowser.app.browser.UrlResolver
 import com.plasmabrowser.app.ui.BrowserScreen
+import com.plasmabrowser.app.ui.theme.PlasmaPalettes
 import com.plasmabrowser.app.ui.theme.PlasmaTheme
 
 class MainActivity : ComponentActivity() {
@@ -39,7 +42,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            PlasmaTheme {
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val palette = PlasmaPalettes.byId(state.themeId)
+            PlasmaTheme(palette = palette) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         BrowserScreen(

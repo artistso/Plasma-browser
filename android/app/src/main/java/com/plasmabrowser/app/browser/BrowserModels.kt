@@ -72,7 +72,7 @@ data class DownloadItem(
 
 enum class LibraryPane { Bookmarks, History, Downloads }
 
-enum class SidePanel { None, Engine, Settings, Forge, Font, ReadAloud, Google, Studio }
+enum class SidePanel { None, Engine, Settings, Forge, Font, ReadAloud, Google, Studio, Theme }
 
 enum class CanvasMode { Focus, Overview }
 

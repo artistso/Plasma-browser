@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="plasma_obsidian">#FF050B14</color>
-    <color name="plasma_slate">#FF0A1C33</color>
+    <color name="plasma_obsidian">#FF07060F</color>
+    <color name="plasma_slate">#FF101428</color>
     <color name="plasma_violet">#FF9D4EDD</color>
     <color name="plasma_cyan">#FF00F0FF</color>
-    <color name="ic_launcher_background">#FF050B14</color>
+    <color name="ic_launcher_background">#FF07060F</color>
 </resources>

@@ -56,8 +56,10 @@ import com.plasmabrowser.app.ui.components.LibraryDrawer
 import com.plasmabrowser.app.ui.components.ReadAloudPanel
 import com.plasmabrowser.app.ui.components.SettingsPanel
 import com.plasmabrowser.app.ui.components.StudioPanel
-import com.plasmabrowser.app.ui.theme.Cytoplasm
-import com.plasmabrowser.app.ui.theme.Navy
+import com.plasmabrowser.app.ui.components.ThemePanel
+import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
+import com.plasmabrowser.app.ui.theme.PlasmaPalettes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -69,6 +71,7 @@ fun BrowserScreen(
     fullscreenContainer: FrameLayout?,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val palette = LocalPlasmaPalette.current
     val context = LocalContext.current
     val webViews = remember { mutableStateMapOf<String, PlasmaWebView>() }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
@@ -158,7 +161,7 @@ fun BrowserScreen(
             }).also { created ->
                 created.applyPrivate(tab.isPrivate)
                 created.applyDesktopSite(tab.desktopSite, defaultUa)
-                created.applyTypography(state.fontFace, state.fontZoom)
+                created.applyLook(state.fontFace, state.fontZoom, PlasmaPalettes.byId(state.themeId), state.nerdType)
                 created.load(tab.url)
             }
         }
@@ -171,7 +174,8 @@ fun BrowserScreen(
                 val holder = holderFor(tab)
                 holder.applyPrivate(tab.isPrivate)
                 holder.applyDesktopSite(tab.desktopSite, defaultUa)
-                holder.applyTypography(viewModel.uiState.value.fontFace, viewModel.uiState.value.fontZoom)
+                val look = viewModel.uiState.value
+                holder.applyLook(look.fontFace, look.fontZoom, PlasmaPalettes.byId(look.themeId), look.nerdType)
                 holder.load(url)
             }
         }
@@ -228,8 +232,16 @@ fun BrowserScreen(
         state.tabs.forEach { holderFor(it) }
     }
 
-    LaunchedEffect(state.fontFace, state.fontZoom, state.tabs.map { it.id }) {
-        webViews.values.forEach { it.applyTypography(state.fontFace, state.fontZoom) }
+    LaunchedEffect(state.fontFace, state.fontZoom, state.themeId, state.nerdType, state.tabs.map { it.id }) {
+        val theme = PlasmaPalettes.byId(state.themeId)
+        webViews.values.forEach { it.applyLook(state.fontFace, state.fontZoom, theme, state.nerdType) }
+    }
+
+    LaunchedEffect(state.statusMessage) {
+        if (state.statusMessage != null) {
+            delay(2400)
+            viewModel.consumeStatus()
+        }
     }
 
     LaunchedEffect(state.addressOpen) {
@@ -252,7 +264,7 @@ fun BrowserScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Cytoplasm)
+            .background(palette.cytoplasm)
             .dragAndDropTarget(
                 shouldStartDragAndDrop = { true },
                 target = dropTarget,
@@ -313,6 +325,9 @@ fun BrowserScreen(
             studioActive = state.studioActive,
             fingerDraw = state.fingerDraw,
             fontZoom = state.fontZoom,
+            drawingSwatches = palette.copic,
+            brushColor = Color(state.brushColor),
+            statusMessage = state.statusMessage,
             customPucks = state.customPucks,
             frames = state.frames,
             tabs = state.tabs,
@@ -349,6 +364,8 @@ fun BrowserScreen(
             onOpenReadAloud = { viewModel.openSidePanel(SidePanel.ReadAloud) },
             onOpenGoogle = { viewModel.openSidePanel(SidePanel.Google) },
             onOpenForge = { viewModel.openSidePanel(SidePanel.Forge) },
+            onOpenTheme = { viewModel.openSidePanel(SidePanel.Theme) },
+            onBrushColor = viewModel::setBrushColor,
             onToggleFingerDraw = viewModel::toggleFingerDraw,
             onCycleCategory = { selected?.id?.let(viewModel::cycleCategory) },
             onRunCustomPuck = { viewModel.runCustomPuck(it) },
@@ -363,7 +380,7 @@ fun BrowserScreen(
                     .widthIn(max = 420.dp)
                     .fillMaxHeight(0.82f)
                     .clip(RoundedCornerShape(percent = 18))
-                    .background(Navy),
+                    .background(palette.navy),
             ) {
                 when (state.sidePanel) {
                     SidePanel.Engine -> EnginePanel(
@@ -378,6 +395,8 @@ fun BrowserScreen(
                     )
                     SidePanel.Settings -> SettingsPanel(
                         modules = viewModel.registry.modules(),
+                        themeLabel = palette.label,
+                        nerdType = state.nerdType,
                         onClose = viewModel::closeSidePanel,
                     )
                     SidePanel.Studio -> StudioPanel(
@@ -385,6 +404,7 @@ fun BrowserScreen(
                         brushSize = state.brushSize,
                         fingerDraw = state.fingerDraw,
                         annotateCells = state.annotateCells,
+                        swatches = palette.copic,
                         onBrush = viewModel::setBrush,
                         onColor = viewModel::setBrushColor,
                         onSize = viewModel::setBrushSize,
@@ -400,8 +420,16 @@ fun BrowserScreen(
                     SidePanel.Font -> FontPanel(
                         face = state.fontFace,
                         zoom = state.fontZoom,
+                        nerdType = state.nerdType,
                         onFace = viewModel::setFontFace,
                         onZoom = viewModel::setFontZoom,
+                        onToggleNerdType = viewModel::toggleNerdType,
+                        onClose = viewModel::closeSidePanel,
+                    )
+                    SidePanel.Theme -> ThemePanel(
+                        themeId = state.themeId,
+                        palettes = PlasmaPalettes.all,
+                        onTheme = viewModel::setTheme,
                         onClose = viewModel::closeSidePanel,
                     )
                     SidePanel.ReadAloud -> ReadAloudPanel(

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Message
+import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +19,8 @@ import android.widget.FrameLayout
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.plasmabrowser.app.ui.theme.PlasmaPalette
+import com.plasmabrowser.app.ui.theme.PlasmaPalettes
 
 class PlasmaWebView(
     context: Context,
@@ -41,6 +44,10 @@ class PlasmaWebView(
     private var customView: View? = null
     private var fontCss: String = FontFace.SANS.css
     private var textZoomPercent: Int = 100
+    private var nerdType: Boolean = true
+    private var palette: PlasmaPalette = PlasmaPalettes.CHRONO
+    private val orbitronDataUri: String = fontDataUri("fonts/orbitron.ttf")
+    private val shareTechDataUri: String = fontDataUri("fonts/share_tech_mono.ttf")
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -93,6 +100,7 @@ class PlasmaWebView(
 
             override fun onPageFinished(view: WebView, url: String) {
                 applyLiveFont(view)
+                view.evaluateJavascript(NerdType.overlayScript(nerdType), null)
                 callbacks.onPageFinished(
                     tabId,
                     url,
@@ -149,8 +157,14 @@ class PlasmaWebView(
     }
 
     fun applyTypography(font: FontFace, zoomPercent: Int) {
+        applyLook(font, zoomPercent, palette, nerdType)
+    }
+
+    fun applyLook(font: FontFace, zoomPercent: Int, theme: PlasmaPalette, nerd: Boolean) {
         fontCss = font.css
         textZoomPercent = zoomPercent.coerceIn(50, 300)
+        palette = theme
+        nerdType = nerd
         webView.settings.textZoom = textZoomPercent
         installFontScript(webView)
         applyLiveFont(webView)
@@ -233,8 +247,8 @@ class PlasmaWebView(
                   range.setEnd(node, idx + needle.length);
                   var span = document.createElement('mark');
                   span.id = 'plasma-tts-mark';
-                  span.style.background = '#FF2A85';
-                  span.style.color = '#050B14';
+                  span.style.background = '${palette.cssHex(palette.accentAltHex)}';
+                  span.style.color = '${palette.cssHex(palette.cytoplasmHex)}';
                   range.surroundContents(span);
                   span.scrollIntoView({block:'center', behavior:'smooth'});
                   break;
@@ -265,10 +279,24 @@ class PlasmaWebView(
 
     private fun applyLiveFont(view: WebView) {
         view.evaluateJavascript(fontInjectionScript(fontCss), null)
+        view.evaluateJavascript(NerdType.overlayScript(nerdType), null)
     }
 
     private fun fontInjectionScript(cssFamily: String): String {
         val family = cssFamily.replace("'", "\\'")
+        val faces = """
+            @font-face{font-family:'Orbitron';src:url('$orbitronDataUri') format('truetype');font-weight:700;}
+            @font-face{font-family:'Share Tech Mono';src:url('$shareTechDataUri') format('truetype');font-weight:400;}
+        """.trimIndent().replace("\n", "")
+        val css = faces + NerdType.css(
+            accentHex = palette.cssHex(palette.accentHex),
+            accentAltHex = palette.cssHex(palette.accentAltHex),
+            inkHex = palette.cssHex(palette.inkHex),
+            cytoplasmHex = palette.cssHex(palette.cytoplasmHex),
+            fontFamily = if (nerdType) "'Share Tech Mono',$family" else family,
+            enabled = nerdType,
+        )
+        val escaped = css.replace("\\", "\\\\").replace("'", "\\'")
         return """
             (function(){
               var id = 'plasma-font-style';
@@ -278,9 +306,18 @@ class PlasmaWebView(
                 style.id = id;
                 (document.documentElement || document.head).appendChild(style);
               }
-              style.textContent = 'html,body,button,input,textarea,select{font-family:$family !important;}';
+              style.textContent = '$escaped';
             })();
         """.trimIndent()
+    }
+
+    private fun fontDataUri(assetPath: String): String {
+        return try {
+            val bytes = context.assets.open(assetPath).use { it.readBytes() }
+            "data:font/ttf;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     private fun unescapeJs(value: String?): String? {

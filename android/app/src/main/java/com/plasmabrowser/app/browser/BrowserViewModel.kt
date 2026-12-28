@@ -31,6 +31,7 @@ import com.plasmabrowser.app.modules.PlasmaModuleRegistry
 import com.plasmabrowser.app.modules.TabHost
 import com.plasmabrowser.app.modules.TabSnapshot
 import com.plasmabrowser.app.modules.registerBuiltinModules
+import com.plasmabrowser.app.ui.theme.PlasmaPalettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,10 +70,12 @@ data class BrowserUiState(
     val fingerDraw: Boolean = false,
     val annotateCells: Boolean = false,
     val studioBrush: StudioBrush = StudioBrush.PressurePen,
-    val brushColor: Long = 0xFF00F0FF,
+    val brushColor: Long = 0xFF00A3E0,
     val brushSize: Float = 8f,
     val fontFace: FontFace = FontFace.SANS,
     val fontZoom: Int = 100,
+    val themeId: String = PlasmaPalettes.CHRONO.id,
+    val nerdType: Boolean = true,
     val connectingFromId: String? = null,
     val speakingTabId: String? = null,
     val readQueue: List<String> = emptyList(),
@@ -111,6 +114,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val engine = store.loadEngineSettings()
         val workspace = store.loadWorkspace()
         val pucks = store.loadCustomPucks()
+        val themeId = store.loadThemeId()
+        val nerdType = store.loadNerdType()
+        val brushColor = store.loadBrushColor()
         val restored = restoreWorkspace(workspace)
         val first = restored?.first ?: newTabModel(privateTab = false)
         val firstFrame = restored?.frames ?: listOf(CanvasMath.nextFrame(emptyList(), first.id))
@@ -128,6 +134,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             stickies = workspace.stickies,
             strokes = workspace.strokes,
             customPucks = pucks.ifEmpty { workspace.pucks },
+            themeId = themeId,
+            nerdType = nerdType,
+            brushColor = brushColor,
         )
         registry = PlasmaModuleRegistry(
             tabs = object : TabHost {
@@ -522,7 +531,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setBrushColor(color: Color) {
-        _uiState.update { it.copy(brushColor = color.value.toLong()) }
+        val hex = color.value.toLong()
+        _uiState.update { it.copy(brushColor = hex) }
+        store.saveBrushColor(hex)
+    }
+
+    fun setTheme(themeId: String) {
+        val palette = PlasmaPalettes.byId(themeId)
+        _uiState.update {
+            it.copy(
+                themeId = palette.id,
+                brushColor = palette.defaultBrushHex,
+            )
+        }
+        store.saveThemeId(palette.id)
+        store.saveBrushColor(palette.defaultBrushHex)
+    }
+
+    fun toggleNerdType() {
+        val enabled = !_uiState.value.nerdType
+        _uiState.update { it.copy(nerdType = enabled) }
+        store.saveNerdType(enabled)
     }
 
     fun setBrushSize(size: Float) {
@@ -743,6 +772,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             pucks = state.customPucks,
         )
         store.saveWorkspace(snapshot)
+        store.saveThemeId(state.themeId)
+        store.saveNerdType(state.nerdType)
+        store.saveBrushColor(state.brushColor)
     }
 
     override fun onCleared() {
