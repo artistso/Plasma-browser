@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.artistso.blood.rna.BloodRuntime
 import com.plasmabrowser.app.ui.theme.LocalPlasmaPalette
@@ -42,6 +43,7 @@ fun BloodProofPanel() {
         Text("Run the precompiled Blood hello proof, locally. This is not the on-device compiler or arbitrary code execution.",
             style = MaterialTheme.typography.bodySmall)
         TextButton(
+            modifier = Modifier.testTag("plasma-proof-run"),
             enabled = !busy,
             onClick = {
                 busy = true
@@ -69,6 +71,6 @@ fun BloodProofPanel() {
             },
             shape = RoundedCornerShape(percent = 50),
         ) { Text(if (busy) "Verifying…" else "Run bundled hello proof") }
-        Text(result, style = MaterialTheme.typography.bodySmall)
+        Text(result, modifier = Modifier.testTag("plasma-proof-result"), style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -102,9 +102,9 @@ jobs:
         working-directory: android
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Assemble debug APK
+      - name: Assemble matched app and instrumentation APKs
         working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
       - name: Verify APK
         working-directory: android
@@ -129,6 +129,41 @@ jobs:
         run: |
           python3 tools/plasma_iv/stage_plasma_iv.py verify-apk android/app/build/outputs/apk/debug/app-debug.apk .iv-dna/out/android-arm64
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree android/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep 'extractNativeLibs'
+
+      - name: Verify matched instrumentation APK and record provenance
+        working-directory: android
+        run: |
+          set -euo pipefail
+          APP=app/build/outputs/apk/debug/app-debug.apk
+          TEST=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          test -s "$APP"
+          test -s "$TEST"
+          python3 - "$TEST" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              assert "AndroidManifest.xml" in z.namelist()
+              assert any(n.endswith(".dex") for n in z.namelist())
+          PY
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs "$APP" > "$RUNNER_TEMP/plasma-app-signature.txt"
+          "$APKSIGNER" verify --print-certs "$TEST" > "$RUNNER_TEMP/plasma-test-signature.txt"
+          grep 'certificate SHA-256 digest' "$RUNNER_TEMP/plasma-app-signature.txt" > "$RUNNER_TEMP/plasma-app-cert.txt"
+          grep 'certificate SHA-256 digest' "$RUNNER_TEMP/plasma-test-signature.txt" > "$RUNNER_TEMP/plasma-test-cert.txt"
+          cmp "$RUNNER_TEMP/plasma-app-cert.txt" "$RUNNER_TEMP/plasma-test-cert.txt"
+          sha256sum "$APP" "$TEST" > device-proof-sha256.txt
+          printf 'commit=%s\nrun_id=%s\nexecution=NOT_RUN\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > device-proof-build.txt
+          cat device-proof-sha256.txt device-proof-build.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plasma-iv-device-proof-pair
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            android/device-proof-sha256.txt
+            android/device-proof-build.txt
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
