@@ -56,6 +56,36 @@ class MainFrameNavigationTest {
         assertTrue(NavigationFailure("http://example.com", FailureReason.CONNECTION).canRetry)
     }
 
+    @Test fun rendererDeathPreservesOriginalDestinationAndBlocksSuccess() {
+        val state = MainFrameNavigation()
+        state.begin("https://example.com/article")
+        val failure = state.rendererGone()
+        assertEquals(FailureReason.RENDERER, failure.reason)
+        assertEquals("https://example.com/article", failure.url)
+        assertTrue(failure.canRetry)
+        assertFalse(state.mayFinish(failure.url))
+        assertEquals(failure, state.rendererGone())
+        state.begin(failure.url)
+        assertNull(state.failure)
+        assertTrue(state.mayFinish(failure.url))
+    }
+
+    @Test fun rendererDeathDoesNotEraseTlsFailure() {
+        val state = MainFrameNavigation()
+        state.begin("https://example.com")
+        val tls = state.failTlsIfCurrent("https://example.com")
+        assertEquals(tls, state.rendererGone())
+        assertEquals(FailureReason.TLS, state.failure?.reason)
+    }
+
+    @Test fun rendererHomeRetryIsLocalAndOtherSchemesStayBlocked() {
+        assertEquals(UrlResolver.HOME_URL, MainFrameNavigation().rendererGone().url)
+        assertTrue(NavigationFailure(UrlResolver.HOME_URL, FailureReason.RENDERER).canRetry)
+        assertFalse(NavigationFailure(UrlResolver.HOME_URL, FailureReason.ADDRESS).canRetry)
+        assertFalse(NavigationFailure("data:text/html,hidden", FailureReason.RENDERER).canRetry)
+        assertFalse(NavigationFailure("javascript:alert(1)", FailureReason.RENDERER).canRetry)
+    }
+
     @Test fun homeIsCanonicalAndNewPageResetsFailure() {
         val state = MainFrameNavigation()
         state.begin("https://example.invalid")

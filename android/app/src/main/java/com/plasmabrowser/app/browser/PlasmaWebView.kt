@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.graphics.Outline
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceError
@@ -38,6 +39,7 @@ class PlasmaWebView(
         fun onPageStarted(tabId: String, url: String)
         fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean)
         fun onPageError(tabId: String, failure: NavigationFailure, canGoBack: Boolean, canGoForward: Boolean)
+        fun onRendererGone(holder: PlasmaWebView, failure: NavigationFailure)
         fun onProgress(tabId: String, progress: Int)
         fun onTitle(tabId: String, title: String)
         fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?)
@@ -107,6 +109,7 @@ class PlasmaWebView(
         installFontScript(view)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (webViewDestroyed) return true
                 val url = request.url.toString()
                 if (request.isForMainFrame && UrlResolver.isHome(url)) {
                     load(UrlResolver.HOME_URL)
@@ -119,15 +122,17 @@ class PlasmaWebView(
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (webViewDestroyed) return
                 leaveReadingFlow()
                 if (navigation.started(url)) callbacks.onPageStarted(tabId, UrlResolver.canonicalUrl(url))
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                if (readingToken != null && (isReload || url != readingUrl)) leaveReadingFlow()
+                if (!webViewDestroyed && readingToken != null && (isReload || url != readingUrl)) leaveReadingFlow()
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (webViewDestroyed) return
                 navigation.fail(request.isForMainFrame, request.url.toString(),
                     FailureReason.fromWebViewCode(error.errorCode))?.let { publishFailure(view, it) }
             }
@@ -136,11 +141,12 @@ class PlasmaWebView(
                 // Never bypass WebView's TLS policy. Subresource TLS failures remain blocked
                 // without replacing an otherwise successful main-frame document.
                 handler.cancel()
+                if (webViewDestroyed) return
                 navigation.failTlsIfCurrent(error.url)?.let { publishFailure(view, it) }
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (!navigation.mayFinish(url)) return
+                if (webViewDestroyed || !navigation.mayFinish(url)) return
                 applyLiveFont(view)
                 view.evaluateJavascript(NerdType.overlayScript(nerdType), null)
                 view.evaluateJavascript(CircularRestyle.scriptFor(circularRestyle), null)
@@ -152,24 +158,35 @@ class PlasmaWebView(
                     view.canGoForward(),
                 )
             }
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // Android can share a renderer among Cells; handle only the supplied holder.
+                // Never call page APIs, reload, or evaluate JavaScript on a dead renderer.
+                if (!webViewDestroyed) {
+                    val failure = navigation.rendererGone()
+                    destroyWebView(rendererGone = true)
+                    callbacks.onRendererGone(this@PlasmaWebView, failure)
+                }
+                return true
+            }
         }
         view.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
-                if (navigation.failure == null) callbacks.onProgress(tabId, newProgress)
+                if (!webViewDestroyed && navigation.failure == null) callbacks.onProgress(tabId, newProgress)
             }
 
             override fun onReceivedTitle(view: WebView, title: String?) {
-                if (navigation.failure == null) callbacks.onTitle(tabId, title.orEmpty())
+                if (!webViewDestroyed && navigation.failure == null) callbacks.onTitle(tabId, title.orEmpty())
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                if (view == null || callback == null) return
+                if (webViewDestroyed || view == null || callback == null) return
                 leaveReadingFlow()
                 customView = view
                 callbacks.onShowCustomView(view, callback)
             }
 
             override fun onHideCustomView() {
+                if (webViewDestroyed) return
                 customView = null
                 callbacks.onHideCustomView()
             }
@@ -179,12 +196,13 @@ class PlasmaWebView(
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message?,
-            ): Boolean = isUserGesture && callbacks.onCreateWindow(resultMsg)
+            ): Boolean = !webViewDestroyed && isUserGesture && callbacks.onCreateWindow(resultMsg)
         }
         view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            callbacks.onDownload(url, userAgent, contentDisposition, mimeType)
+            if (!webViewDestroyed) callbacks.onDownload(url, userAgent, contentDisposition, mimeType)
         }
         view.setOnLongClickListener {
+            if (webViewDestroyed) return@setOnLongClickListener false
             val hit = view.hitTestResult
             callbacks.onLongPressHit(tabId, hit.type, hit.extra)
             false
@@ -197,6 +215,7 @@ class PlasmaWebView(
     }
 
     fun applyDesktopSite(enabled: Boolean, defaultUa: String) {
+        if (webViewDestroyed) return
         webView.settings.userAgentString = if (enabled) UserAgents.DESKTOP else UserAgents.mobile(defaultUa)
     }
 
@@ -216,6 +235,7 @@ class PlasmaWebView(
     }
 
     fun applyPrivate(isPrivate: Boolean) {
+        if (webViewDestroyed) return
         if (isPrivate) leaveReadingFlow()
         privateCell = isPrivate
         webView.settings.cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
@@ -227,6 +247,7 @@ class PlasmaWebView(
     }
 
     fun applyLook(font: FontFace, zoomPercent: Int, theme: PlasmaPalette, nerd: Boolean, restyle: Boolean = circularRestyle) {
+        if (webViewDestroyed) return
         fontCss = font.css
         textZoomPercent = zoomPercent.coerceIn(50, 300)
         palette = theme
@@ -247,6 +268,7 @@ class PlasmaWebView(
     }
 
     fun setInteractive(enabled: Boolean) {
+        if (webViewDestroyed) return
         interactiveCell = enabled
         if (!enabled) leaveReadingFlow()
         webView.isEnabled = enabled
@@ -257,6 +279,7 @@ class PlasmaWebView(
     }
 
     fun load(url: String) {
+        if (webViewDestroyed) return
         leaveReadingFlow()
         navigation.begin(url)
         if (UrlResolver.isHome(url)) {
@@ -267,12 +290,14 @@ class PlasmaWebView(
     }
 
     fun loadHtml(html: String, baseUrl: String = "https://plasma.browser/engine") {
+        if (webViewDestroyed) return
         leaveReadingFlow()
         navigation.begin(baseUrl)
         webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
     fun reload() {
+        if (webViewDestroyed) return
         leaveReadingFlow()
         val failure = navigation.failure
         if (failure != null) {
@@ -329,16 +354,16 @@ class PlasmaWebView(
         runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
 
     fun captureText(callback: (String?) -> Unit) {
-        if (navigation.failure != null) { callback(null); return }
+        if (webViewDestroyed || navigation.failure != null) { callback(null); return }
         webView.evaluateJavascript(
             "(function(){return document.body ? document.body.innerText : '';})();",
         ) { value ->
-            callback(unescapeJs(value))
+            callback(if (webViewDestroyed) null else unescapeJs(value))
         }
     }
 
     fun captureSnapshot(): Bitmap? {
-        if (navigation.failure != null) return null
+        if (webViewDestroyed || navigation.failure != null) return null
         val width = webView.width
         val height = webView.height
         if (width <= 0 || height <= 0) return null
@@ -356,7 +381,7 @@ class PlasmaWebView(
     }
 
     fun highlightSentence(sentence: String) {
-        if (navigation.failure != null) return
+        if (webViewDestroyed || navigation.failure != null) return
         val escaped = sentence.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
         webView.evaluateJavascript(
             """
@@ -388,11 +413,15 @@ class PlasmaWebView(
         )
     }
 
-    fun destroyWebView() {
-        leaveReadingFlow()
+    fun destroyWebView(rendererGone: Boolean = false) {
+        if (webViewDestroyed) return
+        // Mark dead before detach: onDetachedFromWindow and queued callbacks must not
+        // execute against this instance. There is nothing to restore in a destroyed DOM.
         webViewDestroyed = true
-        webView.stopLoading()
-        webView.loadUrl("about:blank")
+        readingToken = null
+        readingUrl = null
+        customView = null
+        if (!rendererGone) webView.stopLoading()
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
     }

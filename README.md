@@ -10,7 +10,13 @@ The installable deliverable is the Android APK. The engine tree is included so t
 
 **0.6.6 Readable flow preview:** an explicit, native Settings action adapts semantic article line length and spacing in the selected, focused HTTPS Cell. It does not draw new cards, change controls, or persist across navigation. Sensitive or unsupported documents retain original rendering. See [scope, external review and acceptance](docs/READING_FLOW.md).
 
-**Plasma AI / Lean Plasma 4 (research module):** an explicit approved-source corpus, local-only model client, finite exact ambiguity solver and Lean proof. No user-data ingestion or training, no Android integration claim yet. [Module and verification plan](modules/plasma-ai/README.md).
+**Plasma AI / Lean Plasma 4 (research module):** an explicit approved-source corpus, local-only model client, finite exact ambiguity solver and Lean proof. No user-data ingestion or training. [Module and verification plan](modules/plasma-ai/README.md).
+
+**Plasma IV 0.6.7 integrated native-proof candidate:** adds explicit native WebView renderer-loss recovery and holder disposal, and a built-in local llama.cpp ARM64 JNI substrate for a fixed synthetic proof. No model weights are bundled; no public AI prompt UI or on-device compiler is claimed. See [renderer recovery](docs/RENDERER_RECOVERY.md), [native AI proof and model prerequisites](modules/plasma-ai/native/README.md), and [device acceptance](docs/DEVICE_PROOF.md). Physical Android execution of all three device tests remains unverified.
+
+**Plasma IV 0.6.8 Forge AI proof candidate:** no ADB required. Tools → Forge → Plasma IV · AI Proof → Choose exact local model → Run synthetic AI proof. Explicit local SAF pick, exact pinned size and SHA-256, private no-backup atomic install with cancellation/free-space reserve, fixed CPU-only question, actual receipt. No weights or general query UI. Physical device acceptance still pending. [Tablet-only setup](modules/plasma-ai/native/README.md).
+
+**Local model catalog (host research):** [Qwen and DeepSeek-R1-Distill-Qwen-1.5B](modules/plasma-ai/MODEL_CATALOG.md) are independently selectable for offline host inference with pinned model files. The [21-test and CPU comparison run](https://github.com/artistso/Plasma-browser/actions/runs/52443188720) verifies actual generation, not answer quality: both models scored 0/3 on the strict synthetic task suite. The catalog does not provide on-device model selection; Android remains a fixed Qwen proof substrate. Neither model's weights are bundled.
 
 ## Repository layout
 

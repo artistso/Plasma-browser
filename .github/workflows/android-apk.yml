@@ -92,6 +92,39 @@ jobs:
           (cd .iv-dna && python3 -m unittest discover -s tests -v && scripts/build-android-hello.sh)
           python3 tools/plasma_iv/stage_plasma_iv.py stage .iv-dna/out/android-arm64 android/app/build/generated/plasmaIv
 
+      - name: Checkout pinned llama.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 4762ad7316dcdec20016ab5985fb46a27902204d
+          path: .iv-llama
+          persist-credentials: false
+
+      - name: Cross-build Android ARM64 local-inference JNI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C .iv-llama rev-parse HEAD)" = 4762ad7316dcdec20016ab5985fb46a27902204d
+          cmake -S modules/plasma-ai/native -B "$RUNNER_TEMP/plasma-ai-android" -G Ninja \
+            -DLLAMA_SOURCE_DIR="$PWD/.iv-llama" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_static -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+          cmake --build "$RUNNER_TEMP/plasma-ai-android" --target plasma_ai_proof -j 3
+          target=android/app/build/generated/plasmaAi
+          mkdir -p "$target/jniLibs/arm64-v8a" "$target/assets/plasma-ai/notices"
+          cp "$RUNNER_TEMP/plasma-ai-android/libplasma_ai_proof.so" "$target/jniLibs/arm64-v8a/"
+          cp .iv-llama/LICENSE "$target/assets/plasma-ai/notices/llama.cpp-LICENSE.txt"
+          printf 'llama.cpp b6000 / 4762ad7316dcdec20016ab5985fb46a27902204d\nhttps://github.com/ggml-org/llama.cpp\nQwen model not bundled; separately licensed Apache-2.0.\n' > "$target/assets/plasma-ai/notices/NOTICE.txt"
+          reader="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          library="$target/jniLibs/arm64-v8a/libplasma_ai_proof.so"
+          "$reader" -h -l -d -Ws "$library" > "$RUNNER_TEMP/plasma-ai-elf.txt"
+          grep 'AArch64' "$RUNNER_TEMP/plasma-ai-elf.txt"
+          grep 'Java_com_plasmabrowser_app_ai_PlasmaAiNativeProof_nativeRun' "$RUNNER_TEMP/plasma-ai-elf.txt"
+          grep 'Java_com_plasmabrowser_app_ai_PlasmaAiNativeProof_nativeVersion' "$RUNNER_TEMP/plasma-ai-elf.txt"
+          if grep 'NEEDED.*\(libcurl\|libllama\|libggml\|libc++_shared\)' "$RUNNER_TEMP/plasma-ai-elf.txt"; then exit 1; fi
+          sha256sum "$library"
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Make Gradle wrapper executable
@@ -101,6 +134,18 @@ jobs:
       - name: Unit tests
         working-directory: android
         run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Verify actual local model import tests ran
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          report = Path("android/app/build/test-results/testDebugUnitTest/TEST-com.plasmabrowser.app.ai.PinnedModelStoreTest.xml")
+          suite = ET.parse(report).getroot()
+          assert int(suite.attrib["tests"]) >= 14, suite.attrib
+          assert all(int(suite.attrib.get(k, "0")) == 0 for k in ("failures", "errors", "skipped")), suite.attrib
+          print("PinnedModelStoreTest:", suite.attrib["tests"], "tests passed; synthetic fixtures only")
+          PY
 
       - name: Assemble matched app and instrumentation APKs
         working-directory: android
@@ -129,6 +174,20 @@ jobs:
         run: |
           python3 tools/plasma_iv/stage_plasma_iv.py verify-apk android/app/build/outputs/apk/debug/app-debug.apk .iv-dna/out/android-arm64
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree android/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep 'extractNativeLibs'
+
+      - name: Verify exact native inference bytes and notices packaged; no model bundled
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          root = pathlib.Path("android/app/build/generated/plasmaAi")
+          library = "lib/arm64-v8a/libplasma_ai_proof.so"
+          with zipfile.ZipFile("android/app/build/outputs/apk/debug/app-debug.apk") as z:
+              assert z.read(library) == (root / "jniLibs/arm64-v8a/libplasma_ai_proof.so").read_bytes()
+              assert z.read("assets/plasma-ai/notices/llama.cpp-LICENSE.txt") == pathlib.Path(".iv-llama/LICENSE").read_bytes()
+              assert not any(n.endswith(".gguf") for n in z.namelist())
+              print("Exact Android JNI SHA256", hashlib.sha256(z.read(library)).hexdigest())
+          PY
 
       - name: Verify matched instrumentation APK and record provenance
         working-directory: android

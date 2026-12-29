@@ -1,0 +1,74 @@
+name: Plasma AI model comparison
+on:
+  push:
+    branches: ["cursor/dot-plasma-ai-model-catalog-20261228"]
+    paths: ["modules/plasma-ai/model_catalog.py", "modules/plasma-ai/tests/test_model_catalog.py", ".github/workflows/plasma-ai-models.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Catalog, policy and existing Plasma tests
+        working-directory: modules/plasma-ai
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 model_catalog.py catalog
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen-coder-1.5b", "deepseek-r1-distill-1.5b"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      MODEL_ID: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire pinned runtime and public model weights by HTTPS; verify
+        shell: bash
+        working-directory: modules/plasma-ai
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/llama-b6000.zip"
+          weights="$RUNNER_TEMP/model.gguf"
+          curl -q --proto '=https' --tlsv1.2 --fail --location --retry 2 --connect-timeout 20 --max-time 100 --output "$archive" https://github.com/ggml-org/llama.cpp/releases/download/b6000/llama-b6000-bin-ubuntu-x64.zip
+          echo "66244356dd242ae3a2510929ec4a840db65a3f9e7ad712918dbf02a266badfa5  $archive" | sha256sum --check
+          url="$(python3 model_catalog.py url --model "$MODEL_ID")"
+          curl -q --proto '=https' --tlsv1.2 --fail --location --retry 2 --connect-timeout 20 --max-time 300 --output "$weights" "$url"
+          python3 model_catalog.py verify --model "$MODEL_ID" --weights "$weights"
+          unzip -q "$archive" -d "$RUNNER_TEMP/llama"
+      - name: Real CPU inference, bounded synthetic prompts only
+        shell: bash
+        working-directory: modules/plasma-ai
+        run: |
+          set -euo pipefail
+          server="$(find "$RUNNER_TEMP/llama" -type f -name llama-server -print -quit)"
+          test -n "$server"
+          chmod +x "$server"
+          export LD_LIBRARY_PATH="$(dirname "$server")"
+          "$server" --version
+          python3 model_catalog.py evaluate --model "$MODEL_ID" --weights "$RUNNER_TEMP/model.gguf" --server "$server" > "$RUNNER_TEMP/model-eval.json"
+          cat "$RUNNER_TEMP/model-eval.json"
+          python3 - "$RUNNER_TEMP/model-eval.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              data = json.load(f)
+          assert data["file_hash_verified"]
+          assert len(data["results"]) == 3
+          assert all((r["completion_tokens"] or 0) > 0 for r in data["results"])
+          print("Actual CPU token generation completed. Exact-answer score:",
+                data["strict_passes"], "/ 3 (not a quality gate)")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-eval-${{ matrix.model }}
+          path: ${{ runner.temp }}/model-eval.json
+          if-no-files-found: error

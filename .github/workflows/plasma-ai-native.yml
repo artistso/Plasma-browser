@@ -1,0 +1,50 @@
+name: Plasma AI ARM64 synthetic inference
+on:
+  push:
+    branches: ["cursor/dot-plasma-ai-native-20261228", "cursor/dot-plasma-iv-integrated-20261228"]
+    paths: ["modules/plasma-ai/native/**", ".github/workflows/plasma-ai-native.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm64-cpu-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 4762ad7316dcdec20016ab5985fb46a27902204d
+          path: .iv-llama
+          persist-credentials: false
+      - name: Compile identical C++ inference core on ARM64 Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git -C .iv-llama rev-parse HEAD)" = 4762ad7316dcdec20016ab5985fb46a27902204d
+          cmake -S modules/plasma-ai/native -B "$RUNNER_TEMP/plasma-ai-arm64" -G Ninja \
+            -DLLAMA_SOURCE_DIR="$PWD/.iv-llama" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/plasma-ai-arm64" --target plasma-ai-proof -j 3
+          file "$RUNNER_TEMP/plasma-ai-arm64/plasma-ai-proof" | grep -i 'ARM aarch64'
+      - name: Download only exact public licensed model and run fixed synthetic prompt
+        shell: bash
+        run: |
+          set -euo pipefail
+          model="$RUNNER_TEMP/qwen-coder-1.5b-q4.gguf"
+          curl -q --proto '=https' --tlsv1.2 --fail --location --retry 2 --connect-timeout 20 --max-time 220 --output "$model" https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+          echo "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046  $model" | sha256sum --check
+          {
+            printf 'architecture=%s\nplatform=Linux\ncommit=%s\nmodel_sha256=cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046\n' "$(uname -m)" "$GITHUB_SHA"
+            timeout 150 "$RUNNER_TEMP/plasma-ai-arm64/plasma-ai-proof" "$model"
+          } | tee native-inference-receipt.txt
+          grep -E '^OK tokens=[1-9][0-9]* elapsed_ms=[0-9]+$' native-inference-receipt.txt
+          test -s native-inference-receipt.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plasma-ai-arm64-linux-synthetic-proof
+          path: native-inference-receipt.txt
+          if-no-files-found: error
