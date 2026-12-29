@@ -14,6 +14,8 @@ The installable deliverable is the Android APK. The engine tree is included so t
 
 **Plasma IV 0.6.7 integrated native-proof candidate:** adds explicit native WebView renderer-loss recovery and holder disposal, and a built-in local llama.cpp ARM64 JNI substrate for a fixed synthetic proof. No model weights are bundled; no public AI prompt UI or on-device compiler is claimed. See [renderer recovery](docs/RENDERER_RECOVERY.md), [native AI proof and model prerequisites](modules/plasma-ai/native/README.md), and [device acceptance](docs/DEVICE_PROOF.md). Physical Android execution of all three device tests remains unverified.
 
+**Local model catalog (host research):** [Qwen and DeepSeek-R1-Distill-Qwen-1.5B](modules/plasma-ai/MODEL_CATALOG.md) are independently selectable for offline host inference with pinned model files. The [21-test and CPU comparison run](https://github.com/artistso/Plasma-browser/actions/runs/52443188720) verifies actual generation, not answer quality: both models scored 0/3 on the strict synthetic task suite. The catalog does not provide on-device model selection; Android remains a fixed Qwen proof substrate. Neither model's weights are bundled.
+
 ## Repository layout
 
 | Path | Role |
