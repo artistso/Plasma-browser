@@ -121,6 +121,19 @@ class PinnedModelStoreTest {
         noPartial(target)
     }
 
+    @Test fun cancellationDuringSourceCloseCannotPublish() {
+        val target = store()
+        val control = ModelImportControl()
+        val result = target.install(null, {
+            object : ByteArrayInputStream(bytes) {
+                override fun close() { control.cancel() }
+            }
+        }, control)
+        assertEquals(ModelImportResult.Cancelled, result)
+        assertFalse(target.file.exists())
+        noPartial(target)
+    }
+
     @Test fun staleOwnPartialsCleanedBeforeSpaceCheck() {
         val target = store()
         val stale = File(target.file.parentFile, ".plasma-model-old.partial").apply { writeText("fixture") }

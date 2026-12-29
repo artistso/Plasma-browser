@@ -20,7 +20,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,9 +59,9 @@ class PlasmaAiForgeUiTest {
 
     /** Explicit device acceptance after owner chooses the exact model in the actual SAF picker. */
     @Test fun runsImportedModelThroughForge() {
-        assumeTrue(Build.SUPPORTED_ABIS.contains("arm64-v8a"))
+        assertTrue("Requires Android ARM64", Build.SUPPORTED_ABIS.contains("arm64-v8a"))
         val model = PlasmaAiNativeProof.modelFile(rule.activity)
-        assumeTrue("Import the exact model via Forge first", model.length() == PlasmaAiNativeProof.MODEL_BYTES)
+        assertTrue("Import the exact model via Forge first", model.length() == PlasmaAiNativeProof.MODEL_BYTES)
         openForge()
         rule.waitUntil(15_000) {
             rule.onAllNodes(hasTestTag("plasma-ai-model-status") and hasText("Private model present", substring = true))

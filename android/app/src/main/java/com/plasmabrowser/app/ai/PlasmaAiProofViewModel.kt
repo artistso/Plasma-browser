@@ -105,9 +105,18 @@ internal class PlasmaAiProofViewModel(application: Application) : AndroidViewMod
     }
 
     fun cancelImport() {
-        if (mutableUi.value.work != AiProofWork.Importing) return
-        mutableUi.update { it.copy(work = AiProofWork.Cancelling, status = "Canceling import and closing the selected file…") }
-        activeImport?.cancel()
+        val request = activeImport ?: return
+        // The I/O worker can finish at the same instant as this click. A compare-
+        // and-set prevents an already completed import from becoming stuck in Cancelling.
+        while (true) {
+            val before = mutableUi.value
+            if (before.work != AiProofWork.Importing) return
+            if (mutableUi.compareAndSet(before, before.copy(
+                work = AiProofWork.Cancelling,
+                status = "Canceling import and closing the selected file…",
+            ))) break
+        }
+        request.cancel()
     }
 
     fun removeCopy() {

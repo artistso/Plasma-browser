@@ -22,7 +22,11 @@ object PlasmaAiNativeProof {
         }
     }
 
-    fun version(): String? = if (nativeLoaded) nativeVersion() else null
+    fun version(): String? = try {
+        if (nativeLoaded) nativeVersion() else null
+    } catch (_: LinkageError) {
+        null
+    }
 
     // noBackupFilesDir excludes the explicitly installed model from app backup.
     internal fun store(context: Context) = PinnedModelStore(File(context.noBackupFilesDir, "plasma-ai"), pin)
@@ -44,8 +48,12 @@ object PlasmaAiNativeProof {
         if (!nativeLoaded) return@withModelAccess "ERROR native proof unavailable"
         val store = store(context)
         if (!store.verify()) return@withModelAccess "ERROR exact local model missing or rejected"
-        nativeRun(store.file.absolutePath)?.toString(Charsets.UTF_8)
-            ?: "ERROR JNI returned no receipt"
+        try {
+            nativeRun(store.file.absolutePath)?.toString(Charsets.UTF_8)
+                ?: "ERROR JNI returned no receipt"
+        } catch (_: LinkageError) {
+            "ERROR native proof bridge unavailable"
+        }
     } ?: "ERROR another local model operation is running"
 
     private external fun nativeVersion(): String

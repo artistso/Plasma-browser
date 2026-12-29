@@ -74,25 +74,24 @@ internal class PinnedModelStore(
 
     fun verify(): Boolean {
         return try {
-        if (!hasCandidate()) return false
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered(BLOCK_BYTES).use { input ->
-            val buf = ByteArray(BLOCK_BYTES)
-            var total = 0L
-            while (true) {
-                val count = input.read(buf)
-                if (count < 0) break
-                if (count == 0) return false
-                total += count
-                if (total > pin.bytes) return false
-                digest.update(buf, 0, count)
+            if (!hasCandidate()) return false
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered(BLOCK_BYTES).use { input ->
+                val buf = ByteArray(BLOCK_BYTES)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buf)
+                    if (count < 0) break
+                    if (count == 0) return false
+                    total += count
+                    if (total > pin.bytes) return false
+                    digest.update(buf, 0, count)
+                }
+                total == pin.bytes && hex(digest.digest()) == pin.sha256
             }
-            total == pin.bytes && hex(digest.digest()) == pin.sha256
+        } catch (_: Exception) {
+            false
         }
-    } catch (_: Exception) {
-        false
-    }
-
     }
 
     private class Rejected(message: String) : Exception(message)
@@ -181,16 +180,21 @@ internal class PinnedModelStore(
         } catch (_: CancellationException) {
             return ModelImportResult.Cancelled
         } catch (e: Rejected) {
+            try { check() } catch (_: CancellationException) { return ModelImportResult.Cancelled }
             return ModelImportResult.Rejected(e.message ?: "Model rejected.")
         } catch (_: Exception) {
             // A cancelled provider may surface IOException rather than CancellationException.
             try { check() } catch (_: CancellationException) { return ModelImportResult.Cancelled }
             return ModelImportResult.Rejected("Cannot read or save the selected model. The previous copy was left unchanged.")
         } finally {
-            temp?.delete()
+            runCatching { temp?.delete() }
         }
     }
 
     /** Only the fixed private model filename, never the original provider document. */
-    fun remove(): Boolean = !file.exists() || (hasCopy() && file.delete())
+    fun remove(): Boolean = try {
+        !Files.isSymbolicLink(file.toPath()) && (!file.exists() || (hasCopy() && file.delete()))
+    } catch (_: Exception) {
+        false
+    }
 }
