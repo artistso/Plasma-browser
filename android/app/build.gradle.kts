@@ -54,6 +54,8 @@ android {
     sourceSets.getByName("main") {
         assets.srcDir("build/generated/plasmaIv/assets")
         jniLibs.srcDir("build/generated/plasmaIv/jniLibs")
+        assets.srcDir("build/generated/plasmaAi/assets")
+        jniLibs.srcDir("build/generated/plasmaAi/jniLibs")
     }
 
     packaging {
@@ -61,6 +63,7 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libblood_program.so"
+            keepDebugSymbols += "**/libplasma_ai_proof.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
