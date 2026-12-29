@@ -4,7 +4,7 @@ import java.net.URI
 
 /** A failed main-frame load is not a successfully visited page. URL remains the real destination. */
 data class NavigationFailure(val url: String, val reason: FailureReason) {
-    val canRetry: Boolean get() = runCatching {
+    val canRetry: Boolean get() = (reason == FailureReason.RENDERER && url == UrlResolver.HOME_URL) || runCatching {
         val uri = URI(url)
         uri.host != null && (uri.scheme.equals("http", ignoreCase = true) ||
             uri.scheme.equals("https", ignoreCase = true))
@@ -18,6 +18,7 @@ enum class FailureReason(val explanation: String) {
     TLS("The secure connection could not be verified. No certificate exception was made."),
     REDIRECT("The website redirected too many times."),
     ADDRESS("This address is not supported or is invalid."),
+    RENDERER("The page renderer stopped. Retry opens a fresh renderer; unsaved page state may be lost."),
     OTHER("The website could not be loaded.");
 
     companion object {
@@ -65,6 +66,17 @@ class MainFrameNavigation {
         awaitingStart = false
         currentUrl = destination
         return NavigationFailure(destination, reason).also { failure = it }
+    }
+
+    /** Preserve an existing failure (especially TLS); renderer death never records a visit. */
+    fun rendererGone(): NavigationFailure {
+        val prior = failure
+        if (prior != null) return prior
+        val destination = currentUrl ?: UrlResolver.HOME_URL
+        return NavigationFailure(destination, FailureReason.RENDERER).also {
+            failure = it
+            awaitingStart = false
+        }
     }
 
     // SSL callbacks can also originate from subresources and do not expose isForMainFrame.

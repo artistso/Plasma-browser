@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebSettings
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,15 +93,20 @@ fun BrowserScreen(
     val webViews = remember { mutableStateMapOf<String, PlasmaWebView>() }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var toolsOpen by remember { mutableStateOf(false) }
-    val defaultUa = remember {
-        WebView(context).let { probe ->
-            val ua = probe.settings.userAgentString
-            probe.destroy()
-            ua
-        }
+    var fullscreenOwner by remember { mutableStateOf<String?>(null) }
+    val defaultUa = remember(context) { WebSettings.getDefaultUserAgent(context) }
+
+    fun releaseFullscreen(owner: String, notify: Boolean = false) {
+        if (fullscreenOwner != owner) return
+        val callback = customViewCallback
+        customViewCallback = null
+        fullscreenOwner = null
+        fullscreenContainer?.removeAllViews()
+        fullscreenContainer?.visibility = View.GONE
+        if (notify) callback?.onCustomViewHidden()
     }
 
-    fun holderFor(tab: BrowserTab): PlasmaWebView {
+    fun holderFor(tab: BrowserTab, initialLoad: Boolean = true): PlasmaWebView {
         return webViews.getOrPut(tab.id) {
             PlasmaWebView(context, tab.id, object : PlasmaWebView.Callbacks {
                 override fun onPageStarted(tabId: String, url: String) {
@@ -121,6 +127,14 @@ fun BrowserScreen(
                     viewModel.onPageError(tabId, failure, canGoBack, canGoForward)
                 }
 
+                override fun onRendererGone(holder: PlasmaWebView, failure: NavigationFailure) {
+                    val id = holder.tabId
+                    if (webViews[id] !== holder) return
+                    webViews.remove(id)
+                    releaseFullscreen(id)
+                    viewModel.onPageError(id, failure, canGoBack = false, canGoForward = false)
+                }
+
                 override fun onProgress(tabId: String, progress: Int) {
                     viewModel.onProgress(tabId, progress)
                 }
@@ -139,6 +153,8 @@ fun BrowserScreen(
                 }
 
                 override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                    fullscreenOwner?.let { releaseFullscreen(it, notify = true) }
+                    fullscreenOwner = tab.id
                     customViewCallback = callback
                     fullscreenContainer?.let { container ->
                         container.visibility = View.VISIBLE
@@ -154,10 +170,7 @@ fun BrowserScreen(
                 }
 
                 override fun onHideCustomView() {
-                    fullscreenContainer?.removeAllViews()
-                    fullscreenContainer?.visibility = View.GONE
-                    customViewCallback?.onCustomViewHidden()
-                    customViewCallback = null
+                    releaseFullscreen(tab.id, notify = true)
                 }
 
                 override fun onCreateWindow(resultMsg: Message?): Boolean {
@@ -180,8 +193,9 @@ fun BrowserScreen(
             }).also { created ->
                 created.applyPrivate(tab.isPrivate)
                 created.applyDesktopSite(tab.desktopSite, defaultUa)
-                created.applyLook(state.fontFace, state.fontZoom, PlasmaPalettes.byId(state.themeId), state.nerdType, state.circularRestyle)
-                created.load(tab.url)
+                val look = viewModel.uiState.value
+                created.applyLook(look.fontFace, look.fontZoom, PlasmaPalettes.byId(look.themeId), look.nerdType, look.circularRestyle)
+                if (initialLoad) created.load(tab.url)
             }
         }
     }
@@ -190,7 +204,7 @@ fun BrowserScreen(
         viewModel.loadUrlHandler = { tabId, url ->
             val tab = viewModel.uiState.value.tabs.firstOrNull { it.id == tabId }
             if (tab != null) {
-                val holder = holderFor(tab)
+                val holder = holderFor(tab, initialLoad = false)
                 holder.applyPrivate(tab.isPrivate)
                 holder.applyDesktopSite(tab.desktopSite, defaultUa)
                 val look = viewModel.uiState.value
@@ -200,7 +214,7 @@ fun BrowserScreen(
         }
         viewModel.loadHtmlHandler = { tabId, html, base ->
             val tab = viewModel.uiState.value.tabs.firstOrNull { it.id == tabId }
-            if (tab != null) holderFor(tab).loadHtml(html, base)
+            if (tab != null) holderFor(tab, initialLoad = false).loadHtml(html, base)
         }
         viewModel.evaluateJs = { tabId, script, callback ->
             webViews[tabId]?.webView?.evaluateJavascript(script, callback) ?: callback(null)
@@ -226,16 +240,24 @@ fun BrowserScreen(
             viewModel.pageTextProvider = null
             viewModel.snapshotProvider = null
             viewModel.highlightSentence = null
+            fullscreenOwner?.let { releaseFullscreen(it) }
+            // The composition owns each native holder; it cannot outlive Activity recreation.
+            val holders = webViews.values.toList()
+            webViews.clear()
+            holders.forEach { it.destroyWebView() }
             viewModel.persistWorkspace()
         }
     }
 
     LaunchedEffect(state.tabs.map { it.id }) {
-        val live = state.tabs.map { it.id }.toSet()
+        val liveTabs = viewModel.uiState.value.tabs
+        val live = liveTabs.map { it.id }.toSet()
         webViews.keys.filterNot { it in live }.forEach { id ->
+            releaseFullscreen(id)
             webViews.remove(id)?.destroyWebView()
         }
-        state.tabs.forEach { holderFor(it) }
+        // A failed renderer is not recreated by an unrelated Cell being opened or closed.
+        liveTabs.filter { it.navigationFailure == null }.forEach { holderFor(it) }
     }
 
     // Only one focused document can have an opt-in preview. A hidden holder's

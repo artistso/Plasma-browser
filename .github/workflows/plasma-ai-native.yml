@@ -1,7 +1,7 @@
 name: Plasma AI ARM64 synthetic inference
 on:
   push:
-    branches: ["cursor/dot-plasma-ai-native-20261228"]
+    branches: ["cursor/dot-plasma-ai-native-20261228", "cursor/dot-plasma-iv-integrated-20261228"]
     paths: ["modules/plasma-ai/native/**", ".github/workflows/plasma-ai-native.yml"]
   workflow_dispatch:
 permissions:
