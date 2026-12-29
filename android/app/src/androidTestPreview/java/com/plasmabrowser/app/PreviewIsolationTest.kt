@@ -20,7 +20,7 @@ class PreviewIsolationTest {
     @Test fun previewHasItsOwnStorageAndOnlyLauncherEntryPoint() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val id = "com.plasmabrowser.app.preview068"
+        val id = "com.plasmabrowser.app.preview069"
         assertEquals(id, context.packageName)
         assertEquals("$id.test", instrumentation.context.packageName)
         assertEquals(id, context.applicationInfo.packageName)

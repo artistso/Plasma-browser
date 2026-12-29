@@ -8,6 +8,6 @@
         <intent
             android:action="android.intent.action.MAIN"
             android:targetClass="com.plasmabrowser.app.MainActivity"
-            android:targetPackage="com.plasmabrowser.app.preview068" />
+            android:targetPackage="com.plasmabrowser.app.preview069" />
     </shortcut>
 </shortcuts>

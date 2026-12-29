@@ -14,6 +14,8 @@ The installable deliverable is the Android APK. The engine tree is included so t
 
 **Plasma IV 0.6.7 integrated native-proof candidate:** adds explicit native WebView renderer-loss recovery and holder disposal, and a built-in local llama.cpp ARM64 JNI substrate for a fixed synthetic proof. No model weights are bundled; no public AI prompt UI or on-device compiler is claimed. See [renderer recovery](docs/RENDERER_RECOVERY.md), [native AI proof and model prerequisites](modules/plasma-ai/native/README.md), and [device acceptance](docs/DEVICE_PROOF.md). Physical Android execution of all three device tests remains unverified.
 
+**Plasma IV Preview 0.6.9 (temporary isolated compiler-version proof):** exact full cross-linked compiler candidate staged under a separate preview069 app ID; explicit --version only, no source compilation claim. [Preview 0.6.9 instructions and receipt](docs/PREVIEW_069.md).
+
 **Side-by-side Plasma IV Preview 0.6.8:** temporary QA package `com.plasmabrowser.app.preview068`; install separately without replacing your normal Plasma. [Safe preview instructions](docs/PREVIEW_068.md). No production signing or migration.
 
 **Plasma IV 0.6.8 Forge AI proof candidate:** no ADB required. Tools → Forge → Plasma IV · AI Proof → Choose exact local model → Run synthetic AI proof. Explicit local SAF pick, exact pinned size and SHA-256, private no-backup atomic install with cancellation/free-space reserve, fixed CPU-only question, actual receipt. No weights or general query UI. Physical device acceptance still pending. [Tablet-only setup](modules/plasma-ai/native/README.md).

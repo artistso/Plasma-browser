@@ -293,6 +293,7 @@ fun ForgePanel(
         Text("Puck Forge", style = MaterialTheme.typography.titleLarge, color = palette.accentAlt)
         TextButton(onClick = onClose) { Text("Close") }
         BloodProofPanel()
+        CompilerVersionProofPanel()
         PlasmaAiProofPanel()
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = glyph, onValueChange = { glyph = it.take(2) }, label = { Text("Glyph") }, modifier = Modifier.fillMaxWidth())

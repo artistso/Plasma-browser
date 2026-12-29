@@ -14,8 +14,8 @@ android {
         applicationId = "com.plasmabrowser.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.6.8-iv-forge-ai-proof-alpha"
+        versionCode = 15
+        versionName = "0.6.9-iv-compiler-version-proof-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -38,7 +38,7 @@ android {
         // Disposable side-by-side QA package. Never an upgrade of the normal app.
         create("preview") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".preview068"
+            applicationIdSuffix = ".preview069"
             versionNameSuffix = "-preview"
             matchingFallbacks += listOf("debug")
         }
@@ -68,12 +68,19 @@ android {
         jniLibs.srcDir("build/generated/plasmaAi/jniLibs")
     }
 
+    // The full compiler is present ONLY in this isolated preview, after exact CI staging.
+    sourceSets.getByName("preview") {
+        assets.srcDir("build/generated/plasmaCompiler/assets")
+        jniLibs.srcDir("build/generated/plasmaCompiler/jniLibs")
+    }
+
     packaging {
         // The trusted PIE must be extracted to nativeLibraryDir and remain byte-identical.
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libblood_program.so"
             keepDebugSymbols += "**/libplasma_ai_proof.so"
+            keepDebugSymbols += "**/libblood_compiler.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -82,6 +89,9 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            it.systemProperty("plasmaCompilerStage", file("build/generated/plasmaCompiler").absolutePath)
+        }
     }
 }
 
