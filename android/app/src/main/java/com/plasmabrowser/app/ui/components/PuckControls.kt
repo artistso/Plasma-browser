@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -316,14 +318,18 @@ fun CanvasPucks(
 
         if (toolsOpen) {
             val tools = orb(HudOrbId.TOOLS)
+            val fanSize = minOf(380f, viewportWidth - 20f, viewportHeight - 20f).coerceAtLeast(240f)
+            val fanX = (tools.x - fanSize * 0.60f).coerceIn(8f, (viewportWidth - fanSize - 8f).coerceAtLeast(8f))
+            val fanY = (tools.y - fanSize + 60f).coerceIn(8f, (viewportHeight - fanSize - 8f).coerceAtLeast(8f))
             Box(
                 modifier = Modifier.offset {
-                    IntOffset(((tools.x - 110f) * density).roundToInt(), ((tools.y - 220f) * density).roundToInt())
+                    IntOffset((fanX * density).roundToInt(), (fanY * density).roundToInt())
                 },
             ) {
                 RadialFan(
+                    diameter = fanSize,
                     items = listOf(
-                        FanItem("P", "Private Cell", CellViolet, onNewPrivateTab),
+                        FanItem("P", "Private paused", CellViolet, onNewPrivateTab),
                         FanItem("★", "Bookmark", CellAmber, onToggleBookmark),
                         FanItem("H", "History", palette.accent, onOpenHistory),
                         FanItem("B", "Bookmarks", palette.accent, onOpenBookmarks),
@@ -476,10 +482,10 @@ private fun LayersBubble(
     Column(
         modifier = Modifier
             .padding(16.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(46.dp))
             .background(palette.navy.copy(alpha = 0.88f))
-            .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
-            .padding(16.dp),
+            .border(1.dp, palette.accent.copy(alpha = 0.32f), RoundedCornerShape(46.dp))
+            .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("Canvas layers", color = palette.accent)
@@ -514,34 +520,30 @@ private data class FanItem(
 )
 
 @Composable
-private fun RadialFan(items: List<FanItem>) {
-    Box(modifier = Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+private fun RadialFan(items: List<FanItem>, diameter: Float) {
+    val density = LocalDensity.current.density
+    val outerCount = (items.size * 2 / 3).coerceAtLeast(1)
+    val outerRadius = diameter * 0.39f
+    val innerRadius = diameter * 0.19f
+    val scale = (diameter / 380f * 0.98f).coerceIn(0.70f, 0.98f)
+    Box(modifier = Modifier.size(diameter.dp), contentAlignment = Alignment.Center) {
         items.forEachIndexed { index, item ->
-            val angle = Math.toRadians((-90.0 + index * (360.0 / items.size)))
-            val radius = 108.0
+            val inner = index >= outerCount
+            val ringCount = if (inner) (items.size - outerCount).coerceAtLeast(1) else outerCount
+            val slot = if (inner) index - outerCount else index
+            val angle = Math.toRadians(-90.0 + slot * (360.0 / ringCount) + if (inner) 18.0 else 0.0)
+            val radius = if (inner) innerRadius else outerRadius
             Box(
                 modifier = Modifier.offset {
-                    IntOffset(
-                        (kotlin.math.cos(angle) * radius).roundToInt(),
-                        (kotlin.math.sin(angle) * radius).roundToInt(),
-                    )
-                },
+                    IntOffset((kotlin.math.cos(angle) * radius * density).roundToInt(),
+                        (kotlin.math.sin(angle) * radius * density).roundToInt())
+                }.clip(CircleShape).clickable(role = Role.Button, onClick = item.onClick),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    GlassOrbFace(
-                        glyph = item.glyph,
-                        label = item.label,
-                        active = false,
-                        pinned = false,
-                        ring = item.color,
-                        scale = 0.86f,
-                        showQuadrants = false,
-                        actions = HudCatalog.actionsFor(HudOrbId.TOOLS),
-                    )
-                    androidx.compose.material3.TextButton(onClick = item.onClick) {
-                        Text(item.label, fontSize = 10.sp)
-                    }
-                }
+                GlassOrbFace(
+                    glyph = item.glyph, label = item.label, active = false, pinned = false,
+                    ring = item.color, scale = scale, showQuadrants = false,
+                    actions = HudCatalog.actionsFor(HudOrbId.TOOLS), compact = true,
+                )
             }
         }
     }

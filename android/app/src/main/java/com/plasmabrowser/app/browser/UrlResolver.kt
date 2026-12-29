@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets
  */
 object UrlResolver {
     const val HOME_URL = "plasma://home"
+    const val HOME_BASE_URL = "https://plasma.browser/home"
     const val SEARCH_TEMPLATE = "https://duckduckgo.com/?q=%s"
 
     private val schemeRegex = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -19,7 +20,7 @@ object UrlResolver {
     fun resolve(raw: String): String {
         val input = raw.trim()
         if (input.isEmpty()) return HOME_URL
-        if (input.equals("home", ignoreCase = true) || input == HOME_URL) return HOME_URL
+        if (input.equals("home", ignoreCase = true) || isHome(input)) return HOME_URL
         if (schemeRegex.containsMatchIn(input)) {
             return input
         }
@@ -45,7 +46,7 @@ object UrlResolver {
     fun isSecure(url: String): Boolean = url.startsWith("https://", ignoreCase = true)
 
     fun displayHost(url: String): String {
-        if (url == HOME_URL || url.startsWith("plasma://")) return "Plasma"
+        if (isHome(url)) return "Plasma"
         return try {
             val host = URI(url).host
             if (host.isNullOrBlank()) url else host
@@ -54,5 +55,7 @@ object UrlResolver {
         }
     }
 
-    fun isHome(url: String?): Boolean = url.isNullOrBlank() || url == HOME_URL || url.startsWith("plasma://")
+    fun isHome(url: String?): Boolean = url.isNullOrBlank() || url.startsWith("plasma://", ignoreCase = true) || url == HOME_BASE_URL
+
+    fun canonicalUrl(url: String): String = if (isHome(url)) HOME_URL else url
 }

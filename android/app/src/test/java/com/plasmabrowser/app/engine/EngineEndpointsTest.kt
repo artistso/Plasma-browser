@@ -16,8 +16,8 @@ class EngineEndpointsTest {
 
     @Test
     fun settingsBuildBaseUrl() {
-        val settings = EngineSettings(host = "192.168.1.20", port = 9223, token = "secret")
-        assertEquals("http://192.168.1.20:9223", settings.baseUrl())
+        val settings = EngineSettings(host = "192.168.1.20", port = 9223, token = "secret", useHttps = true)
+        assertEquals("https://192.168.1.20:9223", settings.baseUrl())
         assertTrue(EngineSettings(useHttps = true, host = "engine.local", port = 443).baseUrl().startsWith("https://"))
     }
 }

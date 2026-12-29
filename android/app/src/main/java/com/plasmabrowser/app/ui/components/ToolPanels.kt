@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -62,7 +63,6 @@ fun StudioPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -117,24 +117,46 @@ fun FontPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight()
-            .background(palette.navy)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(10.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Font Cell", style = MaterialTheme.typography.titleLarge, color = palette.accent)
-        TextButton(onClick = onClose) { Text("Close") }
-        Text("Rotary zoom $zoom%")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Font Cell", style = MaterialTheme.typography.titleLarge, color = palette.ink)
+            TextButton(onClick = onClose) { Text("Close", color = palette.accent) }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Reading size · $zoom%", style = MaterialTheme.typography.bodyMedium, color = palette.ink)
+            TextButton(onClick = { onZoom(100) }, enabled = zoom != 100) { Text("Reset") }
+        }
+        // Retain the standard accessible slider and full existing zoom range.
         Slider(value = zoom.toFloat(), onValueChange = { onZoom(it.toInt()) }, valueRange = 50f..300f)
-        FontFace.entries.forEach { item ->
-            TextButton(onClick = { onFace(item) }) {
-                Text(if (item == face) "● ${item.label}" else item.label)
+        FontFace.entries.chunked(2).forEach { items ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { item ->
+                    FilterChip(
+                        selected = item == face,
+                        onClick = { onFace(item) },
+                        modifier = Modifier.weight(1f),
+                        label = { Text(item.label, color = palette.ink) },
+                        shape = CircleShape,
+                    )
+                }
             }
         }
         TextButton(onClick = onToggleNerdType) {
-            Text(if (nerdType) "Nerd type overlays on" else "Nerd type overlays off")
+            Text(if (nerdType) "Reading aids on" else "Reading aids off", color = palette.accent)
         }
-        Text("Orbitron headings, Share Tech Mono bodies, animated links, selection glow, scanlines, and a reading rail.")
+        Text("Subtle spacing, link underlines and a reading-progress rail. Your selected typeface stays active.",
+            style = MaterialTheme.typography.bodySmall, color = palette.muted)
     }
 }
 
@@ -150,7 +172,6 @@ fun ThemePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -200,7 +221,6 @@ fun ReadAloudPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -236,7 +256,6 @@ fun GooglePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,13 +286,13 @@ fun ForgePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(palette.navy)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Puck Forge", style = MaterialTheme.typography.titleLarge, color = palette.accentAlt)
         TextButton(onClick = onClose) { Text("Close") }
+        BloodProofPanel()
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = glyph, onValueChange = { glyph = it.take(2) }, label = { Text("Glyph") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = urls, onValueChange = { urls = it }, label = { Text("URLs, one per line") }, modifier = Modifier.fillMaxWidth(), minLines = 3)

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.plasmabrowser.app.engine.EngineAction
 import com.plasmabrowser.app.engine.EngineResult
@@ -39,7 +40,7 @@ fun EnginePanel(
     extractSpec: String,
     busy: Boolean,
     result: EngineResult?,
-    onSettingsChange: (EngineSettings) -> Unit,
+    onSettingsChange: (EngineSettings) -> Boolean,
     onExtractSpecChange: (String) -> Unit,
     onRun: (EngineAction) -> Unit,
     onClose: () -> Unit,
@@ -53,7 +54,6 @@ fun EnginePanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .background(Slate)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -63,20 +63,20 @@ fun EnginePanel(
             TextButton(onClick = onClose) { Text("Close") }
         }
         Text(
-            "Connect this tablet to a running plasma-browser HTTP or CDP server. Use the machine's LAN address when the engine is not on the tablet.",
+            "Experimental, unaudited engine. Use HTTPS for remote servers; HTTP is only allowed at 127.0.0.1 without a token. Only explicitly approved public HTTPS URLs are sent. No live page HTML or cookies. Tokens are session-only.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Bearer token (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = host, onValueChange = { if (host != it) token = ""; host = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = port, onValueChange = { val digits = it.filter(Char::isDigit); if (port != digits) token = ""; port = digits }, label = { Text("Port") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Bearer token (session only)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("HTTPS", modifier = Modifier.weight(1f))
-            Switch(checked = https, onCheckedChange = { https = it })
+            Switch(checked = https, onCheckedChange = { if (https != it) token = ""; https = it })
         }
         Button(
             onClick = {
-                onSettingsChange(
+                val saved = onSettingsChange(
                     EngineSettings(
                         host = host.ifBlank { "127.0.0.1" },
                         port = port.toIntOrNull() ?: 9222,
@@ -84,8 +84,9 @@ fun EnginePanel(
                         useHttps = https,
                     ),
                 )
-                onRun(EngineAction.Health)
+                if (saved) onRun(EngineAction.Health)
             },
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Save and test connection") }
         OutlinedTextField(
@@ -109,10 +110,15 @@ fun EnginePanel(
         result?.let { engineResult ->
             Text(engineResult.title, color = if (engineResult.ok) PlasmaCyan else MaterialTheme.colorScheme.error)
             engineResult.imageBytes?.let { bytes ->
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+                val bitmap = if (bounds.outWidth in 1..4096 && bounds.outHeight in 1..4096 && pixels <= 8_000_000L) {
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } else null
                 if (bitmap != null) {
                     Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Engine screenshot", modifier = Modifier.fillMaxWidth())
-                }
+                } else Text("Preview exceeds safe image dimensions or is invalid.")
             }
             Text(engineResult.body, style = MaterialTheme.typography.bodySmall)
         }

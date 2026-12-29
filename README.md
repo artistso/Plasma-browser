@@ -4,6 +4,14 @@ Plasma Browser is a tablet-first Android browser plus a rebranded import of the 
 
 The installable deliverable is the Android APK. The engine tree is included so the tablet app can talk to a running `plasma-browser` HTTP/CDP server.
 
+**0.6.3-cytoplasmic-alpha:** native network failure Cells and compact Font Cell layered on the 0.6.2 optical glass design and 0.6.1 security hardening. Ordinary pages still use Android WebView. Private Cells are paused until isolated ephemeral profiles are proven. The separate Blood Browser engine is experimental and unaudited; never use it for logins, secrets or sensitive pages. See [hardening and hardware acceptance](docs/HARDENING.md).
+
+**Plasma IV 0.6.6 candidate:** DNA and RNA now meet in one APK build with the full circular browser. The integrated build contains a host-cross-compiled hello proof, not the on-device compiler. Tools → Forge → Run bundled hello proof is the explicit local device test. See [integration and acceptance](docs/PLASMA_IV.md).
+
+**0.6.6 Readable flow preview:** an explicit, native Settings action adapts semantic article line length and spacing in the selected, focused HTTPS Cell. It does not draw new cards, change controls, or persist across navigation. Sensitive or unsupported documents retain original rendering. See [scope, external review and acceptance](docs/READING_FLOW.md).
+
+**Plasma AI / Lean Plasma 4 (research module):** an explicit approved-source corpus, local-only model client, finite exact ambiguity solver and Lean proof. No user-data ingestion or training, no Android integration claim yet. [Module and verification plan](modules/plasma-ai/README.md).
+
 ## Repository layout
 
 | Path | Role |
@@ -19,12 +27,14 @@ The installable deliverable is the Android APK. The engine tree is included so t
 - **ABI:** `arm64-v8a`
 - **SDK:** `minSdk 29`, `targetSdk 35`, `compileSdk 35`
 - **Large screen:** landscape and portrait, split-screen, Samsung DeX (`resizeableActivity = true`)
-- **UI:** plasma cytoplasm canvas (`#07060F`) with chrono-dial rings, Copic marker themes, and Orbitron / Share Tech Mono type. Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Control pucks are concave frosted glass orbs with subsurface-style depth, thin bubble rims, and specular shine. Every orb, Cell, address bubble, panel, radar, layers control, and timeline starts **unpinned**: drag the center to move it. Pin an orb to lock it; pin state persists. Each orb and tab uses a `2π` quadrant map: the **bottom quadrant scales**, and the other three quadrants run distinct labeled actions. Pinch to zoom, drag empty space to pan, and double-tap a rim to morph circle and pod. Status stays on the canvas; the browser does not raise toaster pop-ups.
+- **UI:** plasma cytoplasm canvas (`#080C12`) with restrained optical rings, Copic marker themes, and readable system sans with technical display type. Every page is a circular Cell with a biological color ring: cyan web, magenta media/read-aloud, amber Google, emerald Plasma Engine, violet studio. Control pucks are concave frosted glass orbs with subsurface-style depth, thin bubble rims, and specular shine. Every orb, Cell, address bubble, panel, radar, layers control, and timeline starts **unpinned**: drag an orb or an unpinned Cell rim to move it. Pin an orb to lock it; pin state persists. Each orb and tab uses a `2π` quadrant map: the **bottom quadrant scales**, and the other three quadrants run distinct labeled actions. Pinch to zoom and drag empty space to pan. Cells stay circular. Status stays on the canvas; the browser does not raise toaster pop-ups.
 - **Layers and timeline:** canvas layers cover cytoplasm, studio ink, synapses, web Cells, annotation, onion skin, and HUD orbs. The timeline orb scrubs a Cell's navigation history. Onion skin shows a translucent snapshot while dragging or comparing.
-- **Dock and rotation:** a compact circular dock keeps Back, Address, New Cell, and Tools close. Expand the dock to fan the remaining orbs. Two-finger twist rotates the canvas to any angle; Settings or the dock's Upright action resets it. New Cells follow the circular or rounded-square preference, and each Cell can still morph with a rim double-tap.
+- **Dock and rotation:** a compact circular dock keeps Back, Address, New Cell, and Tools close. Expand the dock to fan the remaining orbs. Two-finger twist rotates the canvas to any angle; Settings or the dock's Upright action resets it. New and restored Cells use true circular membranes.
+- **Readable flow (preview):** Settings → Adapt selected Cell, for narrowly eligible reading pages. Use Return to original page, leave focus, or navigate to restore original rendering. It is separate from circular restyle; no arbitrary page-to-circle conversion.
 - **Circular restyle:** optional, off by default. When enabled, eligible page buttons, inputs, cards, avatars, and badges get a gentle pill/circle restyle. Canvas, video, WebGL, iframes, and blocked pages are left alone, and the restyle reverses without a reload.
 - **Themes:** Chrono Plasma, Pumpkin Patch, Fiona's Apples, Earth Bugs, Glass Horizon, and Copic Bench. Changing a theme recolors the cytoplasm, puck rings, and the drawing Copic bench.
-- **Nerd type:** page text gets animated headings, link underlines, selection glow, scanline overlays, and a reading rail. Toggle it from the Font puck.
+- **Failed navigation:** network failures in the main frame show a native dark Cell with the failed destination and Retry for HTTP(S); failed loads are not added to successful page history. TLS exceptions are never offered. The internal home alias resolves to the local page.
+- **Nerd type:** page text can use restrained reading typography, underlined links and a quiet reading rail without scanlines or square overlays. Toggle it from the Font puck.
 - **Studio:** S-Pen draws on the background with Jetpack Ink. Drawing puck colors follow the active Copic theme. Finger pans unless finger-draw is on. Two-finger tap undoes, three-finger tap redoes.
 - **Synapses:** connect Cells so opening a child Cell or running an Engine extract can stream Markdown downstream (RNA seam). Workspaces persist locally as a DNA time-capsule.
 - **Engine bridge:** a puck panel that connects to a `plasma-browser` HTTP/CDP server (host, port, optional bearer token) and runs Markdown, HTML, structured extract, and full-page screenshot jobs
@@ -47,7 +57,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 2. On the tablet, open **Settings → Security and privacy → Install unknown apps** (wording varies by One UI version) and allow the file manager or browser you will use to install the APK.
 3. Open the APK and install **Plasma Browser**.
 4. Launch it in landscape or portrait. Split-screen and DeX are supported.
-5. Pinch to zoom the canvas. Drag glass orbs to place them. Drag the bottom quadrant of an orb or Cell to scale. Pin an orb when you want it locked. Use Back, Reload, Address, Overview, Studio, Tools, Layers, Timeline, Restyle, and Desktop orbs for browser actions.
+5. Pinch to zoom the canvas. Every Cell is a true circle; the focused page has a safe inset reading viewport. Drag glass orbs to place them. Drag the bottom quadrant of an orb or Cell to scale. Pin an orb when you want it locked. Use Back, Reload, Address, Overview, Studio, Tools, Layers, Timeline, Restyle, and Desktop orbs for browser actions.
 6. Optional keyboard shortcuts with a DeX or folio keyboard: `Ctrl+T` new Cell, `Ctrl+W` dissolve Cell, `Ctrl+L` address, `Ctrl+R` reload.
 7. GitHub Actions builds the debug APK on every push to `main`. Open the **Android APK** workflow run and download the `plasma-browser-debug` artifact.
 
@@ -63,15 +73,15 @@ cd engine
 plasma-browser serve
 ```
 
-HTTP API default: `http://127.0.0.1:9222`. CDP: `plasma-browser serve --cdp`.
+HTTP API default: `http://127.0.0.1:9222`. CDP: `plasma-browser serve --cdp`. The source build uses the imported Plasma engine; the default binary installer fetches checksum-verified **upstream Blood Browser** release assets and installs the local `plasma-browser` alias, not an Artistso-built release.
 
 On the tablet:
 
 1. Run the engine on a computer the tablet can reach, or on the tablet itself if you later ship an on-device build.
-2. If the engine is on another machine, bind it to the LAN address and set a token. Do not expose the port to the internet.
+2. Remote engines must be exposed through an HTTPS endpoint with a valid system-trusted certificate and optional bearer token. Never expose the raw HTTP/CDP port to the internet. Cleartext is only allowed at literal `127.0.0.1` without a token for local lab tests.
 3. Open the tools puck, then **Engine**.
-4. Enter host, port, and optional bearer token, then **Save and test connection**.
-5. Use **Markdown**, **HTML**, **Extract**, or **Screenshot** against the current Cell. Successful extracts spawn a connected emerald Engine Cell.
+4. Enter host, port, HTTPS setting and optional session-only bearer token, then **Save and test connection**. Tokens are not persisted.
+5. Select **Markdown**, **HTML**, **Extract**, or **Screenshot**, review the exact public HTTPS URL and engine endpoint, and explicitly confirm the job. The live WebView DOM and cookies are not exported. Successful extracts spawn a connected emerald Engine Cell. Synapses remain visual links; automatic downstream remote extraction is disabled.
 
 Example HTTP call:
 

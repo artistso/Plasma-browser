@@ -8,15 +8,20 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -43,7 +48,9 @@ import com.plasmabrowser.app.browser.BrowserTab
 import com.plasmabrowser.app.browser.BrowserViewModel
 import com.plasmabrowser.app.browser.CanvasMode
 import com.plasmabrowser.app.browser.LibraryPane
+import com.plasmabrowser.app.browser.NavigationFailure
 import com.plasmabrowser.app.browser.PlasmaWebView
+import com.plasmabrowser.app.browser.ReadingFlow
 import com.plasmabrowser.app.browser.SidePanel
 import com.plasmabrowser.app.browser.UrlResolver
 import com.plasmabrowser.app.google.GoogleHub
@@ -71,6 +78,15 @@ fun BrowserScreen(
     fullscreenContainer: FrameLayout?,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    state.engineConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelEngineConfirmation,
+            title = { Text("Send public page URL to engine?") },
+            text = { Text("Action: ${pending.action.name}\n\nPage: ${pending.sourceUrl}\n\nEngine: ${pending.endpoint}\n\nOnly this URL will be sent, not the live page HTML, cookies or passwords. Blood Browser is experimental and unaudited. Continue only for public, non-sensitive pages.") },
+            confirmButton = { TextButton(onClick = viewModel::confirmEngine) { Text("Send URL") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelEngineConfirmation) { Text("Cancel") } },
+        )
+    }
     val palette = LocalPlasmaPalette.current
     val context = LocalContext.current
     val webViews = remember { mutableStateMapOf<String, PlasmaWebView>() }
@@ -101,6 +117,10 @@ fun BrowserScreen(
                     viewModel.onPageFinished(tabId, url, title, canGoBack, canGoForward)
                 }
 
+                override fun onPageError(tabId: String, failure: NavigationFailure, canGoBack: Boolean, canGoForward: Boolean) {
+                    viewModel.onPageError(tabId, failure, canGoBack, canGoForward)
+                }
+
                 override fun onProgress(tabId: String, progress: Int) {
                     viewModel.onProgress(tabId, progress)
                 }
@@ -115,7 +135,7 @@ fun BrowserScreen(
                     contentDisposition: String?,
                     mimeType: String?,
                 ) {
-                    viewModel.enqueueDownload(url, userAgent, contentDisposition, mimeType)
+                    viewModel.enqueueDownload(tab.id, url, userAgent, contentDisposition, mimeType)
                 }
 
                 override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -141,18 +161,17 @@ fun BrowserScreen(
                 }
 
                 override fun onCreateWindow(resultMsg: Message?): Boolean {
+                    val message = resultMsg ?: return false
+                    val transport = message.obj as? WebView.WebViewTransport ?: return false
+                    val oldId = viewModel.uiState.value.selectedTabId
                     viewModel.openTab()
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport
                     val newId = viewModel.uiState.value.selectedTabId
+                    if (oldId == newId) return false
                     val createdTab = viewModel.uiState.value.tabs.firstOrNull { it.id == newId } ?: return false
                     val created = holderFor(createdTab).webView
-                    return if (transport != null) {
-                        transport.webView = created
-                        resultMsg.sendToTarget()
-                        true
-                    } else {
-                        false
-                    }
+                    transport.webView = created
+                    message.sendToTarget()
+                    return true
                 }
 
                 override fun onLongPressHit(tabId: String, type: Int, extra: String?) {
@@ -186,18 +205,6 @@ fun BrowserScreen(
         viewModel.evaluateJs = { tabId, script, callback ->
             webViews[tabId]?.webView?.evaluateJavascript(script, callback) ?: callback(null)
         }
-        viewModel.pageHtmlProvider = { tabId ->
-            suspendCancellableCoroutine { cont ->
-                val holder = webViews[tabId]
-                if (holder == null) {
-                    cont.resume(null)
-                } else {
-                    holder.captureHtml { html ->
-                        if (cont.isActive) cont.resume(html)
-                    }
-                }
-            }
-        }
         viewModel.pageTextProvider = { tabId ->
             suspendCancellableCoroutine { cont ->
                 val holder = webViews[tabId]
@@ -216,7 +223,6 @@ fun BrowserScreen(
             viewModel.loadUrlHandler = null
             viewModel.loadHtmlHandler = null
             viewModel.evaluateJs = null
-            viewModel.pageHtmlProvider = null
             viewModel.pageTextProvider = null
             viewModel.snapshotProvider = null
             viewModel.highlightSentence = null
@@ -230,6 +236,16 @@ fun BrowserScreen(
             webViews.remove(id)?.destroyWebView()
         }
         state.tabs.forEach { holderFor(it) }
+    }
+
+    // Only one focused document can have an opt-in preview. A hidden holder's
+    // inactive token is a no-op: never inject into other (including private) tabs.
+    LaunchedEffect(state.selectedTabId, state.canvasMode, state.studioActive) {
+        webViews.forEach { (id, holder) ->
+            if (id != state.selectedTabId || state.canvasMode != CanvasMode.Focus || state.studioActive) {
+                holder.leaveReadingFlow()
+            }
+        }
     }
 
     LaunchedEffect(state.fontFace, state.fontZoom, state.themeId, state.nerdType, state.circularRestyle, state.tabs.map { it.id }) {
@@ -300,6 +316,7 @@ fun BrowserScreen(
             onSelectTab = viewModel::selectTab,
             onFocusTab = viewModel::focusTab,
             onCloseTab = viewModel::closeTab,
+            onRetryTab = viewModel::retryPage,
             onMoveTab = viewModel::moveTab,
             onResizeTab = viewModel::resizeTab,
             onToggleMembrane = viewModel::toggleMembrane,
@@ -348,7 +365,8 @@ fun BrowserScreen(
             onForward = { webViews[state.selectedTabId]?.webView?.goForward() },
             onReloadOrStop = {
                 val holder = webViews[state.selectedTabId]
-                if (selected?.isLoading == true) holder?.webView?.stopLoading() else holder?.webView?.reload()
+                if (selected?.isLoading == true) holder?.webView?.stopLoading() else if (selected?.navigationFailure != null) viewModel.retryPage(state.selectedTabId)
+                else holder?.reload()
             },
             onNewTab = { viewModel.openTab() },
             onNewPrivateTab = { viewModel.openTab(privateTab = true) },
@@ -404,14 +422,18 @@ fun BrowserScreen(
             onResetRotation = viewModel::resetCanvasRotation,
         )
         if (state.sidePanel != SidePanel.None) {
+            val compactFont = state.sidePanel == SidePanel.Font
+            val shape = RoundedCornerShape(if (compactFont) 32.dp else 72.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
-                    .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(36.dp))
-                    .background(palette.navy.copy(alpha = 0.94f)),
+                    .then(if (compactFont) Modifier.heightIn(max = minOf(maxHeight * 0.82f, 460.dp)) else Modifier.fillMaxHeight(0.82f))
+                    .clip(shape)
+                    .background(if (compactFont) palette.navy.copy(alpha = 1f) else palette.navy.copy(alpha = 0.90f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.34f), shape)
+                    .padding(horizontal = if (compactFont) 12.dp else 14.dp, vertical = if (compactFont) 12.dp else 25.dp),
             ) {
                 when (state.sidePanel) {
                     SidePanel.Engine -> EnginePanel(
@@ -432,6 +454,29 @@ fun BrowserScreen(
                         onionSkin = state.onionSkin,
                         desktopSite = selected?.desktopSite == true,
                         onToggleRestyle = viewModel::toggleCircularRestyle,
+                        readingFlowAvailable = state.canvasMode == CanvasMode.Focus && !state.studioActive &&
+                            selected?.let { !it.isPrivate && !it.isLoading && it.navigationFailure == null && ReadingFlow.allowsUrl(it.url) } == true,
+                        onEnterReadingFlow = {
+                            val current = viewModel.uiState.value
+                            val tab = current.selectedTab
+                            val holder = tab?.let { webViews[it.id] }
+                            if (tab != null && holder != null && !tab.isPrivate && !tab.isLoading &&
+                                tab.navigationFailure == null && current.canvasMode == CanvasMode.Focus && !current.studioActive) {
+                                viewModel.closeSidePanel()
+                                holder.enterReadingFlow(tab.url) { applied ->
+                                    if (viewModel.uiState.value.selectedTabId == tab.id) {
+                                        viewModel.setReadingFlowStatus(applied)
+                                    }
+                                }
+                            }
+                        },
+                        onExitReadingFlow = {
+                            val tab = viewModel.uiState.value.selectedTab
+                            if (tab != null && !tab.isPrivate) {
+                                webViews[tab.id]?.leaveReadingFlow()
+                                viewModel.closeSidePanel()
+                            }
+                        },
                         onToggleOnion = viewModel::toggleOnionSkin,
                         onToggleDesktop = viewModel::toggleDesktopSite,
                         defaultCircular = state.defaultCircular,
@@ -503,8 +548,10 @@ fun BrowserScreen(
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(36.dp))
-                    .background(palette.navy.copy(alpha = 0.94f)),
+                    .clip(RoundedCornerShape(72.dp))
+                    .background(palette.navy.copy(alpha = 0.90f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.34f), RoundedCornerShape(72.dp))
+                    .padding(horizontal = 14.dp, vertical = 25.dp),
             ) {
                 LibraryDrawer(
                     pane = state.libraryPane!!,

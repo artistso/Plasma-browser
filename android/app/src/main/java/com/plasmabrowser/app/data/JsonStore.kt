@@ -77,10 +77,15 @@ class JsonStore(context: Context) {
         val raw = prefs.getString(KEY_ENGINE, null) ?: return EngineSettings()
         return try {
             val obj = JSONObject(raw)
+            // Remove legacy plaintext bearer tokens; new tokens live only for this process.
+            if (obj.has("token")) {
+                obj.remove("token")
+                prefs.edit().putString(KEY_ENGINE, obj.toString()).commit()
+            }
             EngineSettings(
                 host = obj.optString("host", "127.0.0.1"),
                 port = obj.optInt("port", 9222),
-                token = obj.optString("token", ""),
+                token = "",
                 useHttps = obj.optBoolean("useHttps", false),
             )
         } catch (_: Exception) {
@@ -92,7 +97,6 @@ class JsonStore(context: Context) {
         val obj = JSONObject()
             .put("host", settings.host)
             .put("port", settings.port)
-            .put("token", settings.token)
             .put("useHttps", settings.useHttps)
         prefs.edit().putString(KEY_ENGINE, obj.toString()).apply()
     }

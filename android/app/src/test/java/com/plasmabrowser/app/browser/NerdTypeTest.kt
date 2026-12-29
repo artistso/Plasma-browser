@@ -6,7 +6,7 @@ import org.junit.Test
 
 class NerdTypeTest {
     @Test
-    fun enabledCssAnimatesHeadingsAndKeepsFontFamily() {
+    fun enabledCssKeepsTypographyAndRemovesGameLikeEffects() {
         val css = NerdType.css(
             accentHex = "#00F0FF",
             accentAltHex = "#FF2A85",
@@ -15,9 +15,11 @@ class NerdTypeTest {
             fontFamily = "system-ui, sans-serif",
             enabled = true,
         )
-        assertTrue(css.contains("plasmaHeadingShift"))
-        assertTrue(css.contains("plasma-nerd-overlay"))
-        assertTrue(css.contains("Share Tech Mono"))
+        assertFalse(css.contains("plasmaHeadingShift"))
+        assertFalse(css.contains("plasma-nerd-overlay"))
+        assertFalse(css.contains("plasma-glyph-ticks"))
+        assertTrue(css.contains("plasma-read-rail"))
+        assertFalse(css.contains("animation:"))
         assertTrue(css.contains("system-ui, sans-serif"))
     }
 

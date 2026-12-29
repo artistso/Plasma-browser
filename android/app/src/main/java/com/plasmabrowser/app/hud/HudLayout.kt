@@ -53,7 +53,7 @@ object HudCatalog {
         HudOrbId.FORWARD -> QuadrantActions(east = "Pin", west = "Back", north = "Stop")
         HudOrbId.RELOAD -> QuadrantActions(east = "Pin", west = "Desktop", north = "Home")
         HudOrbId.ADDRESS -> QuadrantActions(east = "Pin", west = "Bookmark", north = "Find")
-        HudOrbId.NEW_CELL -> QuadrantActions(east = "Pin", west = "Private", north = "Overview")
+        HudOrbId.NEW_CELL -> QuadrantActions(east = "Pin", west = "Paused", north = "Overview")
         HudOrbId.STUDIO -> QuadrantActions(east = "Pin", west = "Finger draw", north = "Annotate")
         HudOrbId.TOOLS -> QuadrantActions(east = "Pin", west = "Engine", north = "Settings")
         HudOrbId.RADAR -> QuadrantActions(east = "Pin", west = "Fit all", north = "Focus")
@@ -121,15 +121,23 @@ object HudLayout {
         val dock = orbs.firstOrNull { it.id == HudOrbId.DOCK.key } ?: return orbs
         val extras = orbs.filter { it.id !in dockCore && !it.pinned }
         if (extras.isEmpty()) return orbs
-        val radius = 118f
+        val outer = minOf(184f, (viewportWidth - 108f).coerceAtLeast(100f) / 2f,
+            (viewportHeight - 108f).coerceAtLeast(100f) / 2f)
+        val inner = outer * 0.49f
+        val centerX = dock.x.coerceIn(outer, (viewportWidth - 108f - outer).coerceAtLeast(outer))
+        val centerY = (dock.y - outer * 0.55f).coerceIn(outer, (viewportHeight - 108f - outer).coerceAtLeast(outer))
+        val outerCount = (extras.size * 2 / 3).coerceAtLeast(1)
         return orbs.map { orb ->
             val index = extras.indexOfFirst { it.id == orb.id }
-            if (index < 0) orb
-            else {
-                val angle = Math.toRadians(-90.0 + index * (360.0 / extras.size))
+            if (index < 0) orb else {
+                val onInner = index >= outerCount
+                val count = if (onInner) (extras.size - outerCount).coerceAtLeast(1) else outerCount
+                val slot = if (onInner) index - outerCount else index
+                val radius = if (onInner) inner else outer
+                val angle = Math.toRadians(-90.0 + slot * (360.0 / count) + if (onInner) 18.0 else 0.0)
                 orb.copy(
-                    x = dock.x + (kotlin.math.cos(angle) * radius).toFloat(),
-                    y = dock.y + (kotlin.math.sin(angle) * radius).toFloat(),
+                    x = (centerX + (kotlin.math.cos(angle) * radius).toFloat()).coerceIn(4f, (viewportWidth - 108f).coerceAtLeast(4f)),
+                    y = (centerY + (kotlin.math.sin(angle) * radius).toFloat()).coerceIn(4f, (viewportHeight - 108f).coerceAtLeast(4f)),
                 )
             }
         }

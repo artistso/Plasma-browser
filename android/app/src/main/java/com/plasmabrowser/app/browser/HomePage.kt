@@ -10,41 +10,40 @@ object HomePage {
           <title>Plasma Browser</title>
           <style>
             :root { color-scheme: dark; }
-            html, body { margin: 0; min-height: 100%; background: #07060F; color: #e8f2ff;
-              font-family: "Share Tech Mono", ui-monospace, monospace; }
-            body { display: flex; align-items: center; justify-content: center; }
-            main { width: min(860px, 94vw); padding: 48px 24px 72px; }
-            .dial { width: 168px; height: 168px; border-radius: 50%; margin-bottom: 24px;
-              background:
-                radial-gradient(circle at 50% 50%, #07060F 0 28%, transparent 29%),
-                conic-gradient(#00F0FF, #2F7BFF, #00FF9D, #F5E000, #F15A22, #FF2A85, #9D4EDD, #00F0FF);
-              box-shadow: 0 0 48px #00F0FF66, 0 0 28px #FF2A8566;
-              animation: spin 18s linear infinite; }
-            @keyframes spin { to { transform: rotate(360deg); } }
-            h1 { font-family: Orbitron, "Share Tech Mono", sans-serif; font-weight: 700;
-              letter-spacing: 0.16em; margin: 0 0 8px; text-transform: uppercase;
-              background: linear-gradient(90deg, #00F0FF, #F5E000, #FF2A85, #00F0FF);
-              background-size: 220% 100%; -webkit-background-clip: text; color: transparent;
-              animation: shine 6s linear infinite; }
-            @keyframes shine { to { background-position: 220% 50%; } }
-            h2 { font-family: Orbitron, sans-serif; letter-spacing: 0.12em; color: #F15A22;
-              text-transform: uppercase; font-size: 15px; }
-            p, li { color: #9bb0d0; line-height: 1.55; }
-            .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-              gap: 12px; margin-top: 28px; }
-            a.card { display: block; padding: 16px; border-radius: 999px; text-decoration: none;
-              color: #e8f2ff; background: #101428; border: 1px solid #00F0FF55; text-align: center; }
-            a.card:hover { border-color: #FF2A85; box-shadow: 0 0 18px #FF2A8544; }
-            small { color: #7a9bb8; }
-            .credits { margin-top: 42px; padding-top: 18px; border-top: 1px solid #00F0FF33; }
-            ul { padding-left: 18px; }
-          </style>
+            * { box-sizing: border-box; }
+            html, body { margin: 0; min-height: 100%; background: #080C12; color: #E6EDF3;
+              font-family: system-ui, sans-serif; }
+            main { width: min(580px, 92vw); margin: 0 auto; padding: clamp(24px, 5vw, 56px) 20px 54px; text-align: center; }
+            .dial { width: clamp(80px, 24vw, 148px); aspect-ratio: 1; border-radius: 50%; margin: 0 auto 24px;
+              background: radial-gradient(circle at 38% 29%,rgba(214,240,255,.12),transparent 25%),
+                radial-gradient(circle at 52% 48%,#101A25 55%,#243B4B 74%,#0B1018 95%);
+              box-shadow: inset 0 0 0 1px #98BCCB66, inset 0 8px 22px #9ED0F226, 0 0 38px #5C9AAD27;
+              position: relative; }
+            .dial::before { content: ""; position: absolute; inset: 0; padding: 2px; border-radius: 50%;
+              background: conic-gradient(from 15deg,#6DADCA66,#A9DDE599,#D1A47C66,#24374644,
+                #88B9D577,#E7F6FFDD,#C5A079AA,#6DADCA66);
+              -webkit-mask: linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+              -webkit-mask-composite: xor; mask-composite: exclude; }
+            .dial::after { content: ""; position:absolute; inset:8%; border-radius:50%;
+              border-top:1px solid #E6EDF37A; transform:rotate(-32deg); }
+            h1 { font-family: Orbitron, system-ui, sans-serif; font-weight: 700;
+              letter-spacing: 0.07em; margin: 0 0 10px; font-size: clamp(23px,5vw,34px); color:#E6EDF3; }
+            h2 { font-family: system-ui, sans-serif; letter-spacing: 0.04em; color:#BACDD9; font-size: 16px; }
+            p, li { color: #A5B3C2; line-height: 1.6; font-size: 15px; }
+            .grid { display: flex; flex-wrap: wrap; justify-content:center; gap: 10px; margin-top: 22px; }
+            a.card { display:block; min-width:128px; padding:12px 20px; border-radius:999px; text-decoration:none;
+              color:#E6EDF3; background:radial-gradient(ellipse at 35% 0%,#86B4CF22,#121923 64%);
+              border:1px solid #91BACB50; box-shadow:inset 0 1px 0 #FFFFFF18; text-align:center; }
+            a.card:hover, a.card:focus-visible { border-color:#A9DDE5; outline:2px solid #8CBCCF; outline-offset:2px; }
+            small { color:#A5B3C2; } .credits { margin-top: 42px; padding-top: 20px; text-align:left; }
+            .credits a { color:#A9DDE5; } ul { padding-left:18px; }
+                    </style>
         </head>
         <body>
           <main>
             <div class="dial" aria-hidden="true"></div>
             <h1>Plasma Browser</h1>
-            <p>A cytoplasm canvas for super nerds. Pinch to zoom, drag empty space to pan, and keep every Cell as a living membrane. Theme pucks recolor the Copic drawing bench. Page text runs Orbitron headings, Share Tech Mono bodies, scanline overlays, and a reading rail.</p>
+            <p>A living workspace for the curious. Open a Cell, pull it anywhere, and focus the reading lens. Pan the empty canvas, scale from the lower rim, or pin an instrument in place. Draw with the S-Pen. Your work stays yours.</p>
             <div class="grid">
               <a class="card" href="https://duckduckgo.com"><strong>Search</strong><br><small>DuckDuckGo</small></a>
               <a class="card" href="https://en.wikipedia.org"><strong>Wikipedia</strong><br><small>Encyclopedia</small></a>
@@ -66,8 +65,8 @@ object HomePage {
             <meta name="viewport" content="width=device-width, initial-scale=1"/>
             <title>$safeTitle</title>
             <style>
-              body { margin: 0; background: #07060F; color: #8DC63F; font-family: "Share Tech Mono", ui-monospace, monospace; padding: 28px; }
-              h1 { color: #00F0FF; font-family: Orbitron, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; }
+              body { margin: 0; background: #080C12; color: #D3E5DE; font-family: "Share Tech Mono", ui-monospace, monospace; padding: 28px; }
+              h1 { color: #A9DDE5; font-family: Orbitron, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; }
               pre { white-space: pre-wrap; line-height: 1.45; }
             </style></head>
             <body><h1>$safeTitle</h1><pre>$safeBody</pre></body></html>

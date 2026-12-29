@@ -49,6 +49,7 @@ data class BrowserTab(
     val circular: Boolean = true,
     val speaking: Boolean = false,
     val pinned: Boolean = false,
+    val navigationFailure: NavigationFailure? = null,
 )
 
 data class Bookmark(

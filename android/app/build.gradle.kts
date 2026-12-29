@@ -8,13 +8,14 @@ plugins {
 android {
     namespace = "com.plasmabrowser.app"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.plasmabrowser.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 12
+        versionName = "0.6.6-iv-reading-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -50,7 +51,17 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("main") {
+        assets.srcDir("build/generated/plasmaIv/assets")
+        jniLibs.srcDir("build/generated/plasmaIv/jniLibs")
+    }
+
     packaging {
+        // The trusted PIE must be extracted to nativeLibraryDir and remain byte-identical.
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libblood_program.so"
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -97,6 +108,11 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

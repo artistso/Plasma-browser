@@ -1,4 +1,4 @@
-name: Android APK
+name: Plasma IV integrated APK
 
 on:
   push:
@@ -10,6 +10,18 @@ permissions:
   contents: read
 
 jobs:
+  reading-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check exact packaged JavaScript syntax
+        run: |
+          node --check android/app/src/main/assets/reading-flow-enter.js
+          node --check android/app/src/main/assets/reading-flow-exit.js
+      - name: Run offline synthetic browser checks
+        run: python3 tools/reading_flow/test_browser.py
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -32,6 +44,54 @@ jobs:
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
           echo "sdk.dir=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" > android/local.properties
 
+      - name: Checkout pinned DNA source
+        uses: actions/checkout@v4
+        with:
+          repository: artistso/Blood-DNA
+          ref: 868f97de728c09816c1563de6e7eca8052763163
+          path: .iv-dna
+          persist-credentials: false
+
+      - name: Checkout pinned RNA source
+        uses: actions/checkout@v4
+        with:
+          repository: artistso/Blood-RNA
+          ref: 4e7deb308896fcaf5f4f59b63d909a589856f9b1
+          path: .iv-rna
+          persist-credentials: false
+
+      - name: Verify source pins and staging tests
+        run: |
+          cmp .iv-rna/runtime/src/main/java/com/artistso/blood/rna/BloodRuntime.java android/app/src/main/java/com/artistso/blood/rna/BloodRuntime.java
+          cmp .iv-rna/LICENSE android/app/src/main/assets/blood/notices/RNA-LICENSE.txt
+          bash .iv-rna/scripts/test-runtime.sh
+          python3 -m unittest discover -s tools/plasma_iv -v
+
+      - name: Install pinned Blood 0.0.24 and Android NDK r27d
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/blood-0.0.24-linux-x86_64.tar.gz"
+          curl -q --proto '=https' --tlsv1.2 --fail --location --retry 3 --connect-timeout 30 --max-time 300 --output "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-x86_64.tar.gz
+          echo "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94  $archive" | sha256sum --check
+          toolchain="$RUNNER_TEMP/blood-0.0.24"
+          mkdir "$toolchain"
+          tar --extract --gzip --file "$archive" --directory "$toolchain" --no-same-owner --no-same-permissions
+          test -s "$toolchain/std-store/sysroot.k2"
+          chmod +x "$toolchain/blood"
+          BLOOD_TOOLCHAIN=local BLOOD_TOOLCHAIN_AUTO=0 BLOOD_CALLS=off "$toolchain/blood" --version
+          echo "$toolchain" >> "$GITHUB_PATH"
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          if [ ! -f "$ndk/source.properties" ]; then sdkmanager 'ndk;27.3.13750724'; fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Build DNA proof and stage into Plasma IV
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd .iv-dna && python3 -m unittest discover -s tests -v && scripts/build-android-hello.sh)
+          python3 tools/plasma_iv/stage_plasma_iv.py stage .iv-dna/out/android-arm64 android/app/build/generated/plasmaIv
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Make Gradle wrapper executable
@@ -42,9 +102,9 @@ jobs:
         working-directory: android
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Assemble debug APK
+      - name: Assemble matched app and instrumentation APKs
         working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
       - name: Verify APK
         working-directory: android
@@ -53,17 +113,60 @@ jobs:
           test -s "$APK"
           python3 - <<'PY'
           import zipfile
+          from pathlib import Path
           apk = "app/build/outputs/apk/debug/app-debug.apk"
           with zipfile.ZipFile(apk) as z:
               assert z.testzip() is None
               names = z.namelist()
               assert "AndroidManifest.xml" in names
               assert any(n.endswith(".dex") for n in names)
+              for asset in ("reading-flow-enter.js", "reading-flow-exit.js"):
+                  assert z.read("assets/" + asset) == Path("app/src/main/assets/" + asset).read_bytes()
           print("APK structure ok")
           PY
 
+      - name: Verify bundled DNA bytes and notices in APK
+        run: |
+          python3 tools/plasma_iv/stage_plasma_iv.py verify-apk android/app/build/outputs/apk/debug/app-debug.apk .iv-dna/out/android-arm64
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree android/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep 'extractNativeLibs'
+
+      - name: Verify matched instrumentation APK and record provenance
+        working-directory: android
+        run: |
+          set -euo pipefail
+          APP=app/build/outputs/apk/debug/app-debug.apk
+          TEST=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          test -s "$APP"
+          test -s "$TEST"
+          python3 - "$TEST" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              assert "AndroidManifest.xml" in z.namelist()
+              assert any(n.endswith(".dex") for n in z.namelist())
+          PY
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs "$APP" > "$RUNNER_TEMP/plasma-app-signature.txt"
+          "$APKSIGNER" verify --print-certs "$TEST" > "$RUNNER_TEMP/plasma-test-signature.txt"
+          grep 'certificate SHA-256 digest' "$RUNNER_TEMP/plasma-app-signature.txt" > "$RUNNER_TEMP/plasma-app-cert.txt"
+          grep 'certificate SHA-256 digest' "$RUNNER_TEMP/plasma-test-signature.txt" > "$RUNNER_TEMP/plasma-test-cert.txt"
+          cmp "$RUNNER_TEMP/plasma-app-cert.txt" "$RUNNER_TEMP/plasma-test-cert.txt"
+          sha256sum "$APP" "$TEST" > device-proof-sha256.txt
+          printf 'commit=%s\nrun_id=%s\nexecution=NOT_RUN\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > device-proof-build.txt
+          cat device-proof-sha256.txt device-proof-build.txt
+
       - uses: actions/upload-artifact@v4
         with:
-          name: plasma-browser-debug
+          name: plasma-iv-device-proof-pair
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            android/device-proof-sha256.txt
+            android/device-proof-build.txt
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plasma-iv-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

@@ -1,162 +1,98 @@
 package com.plasmabrowser.app.engine
 
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
-class PlasmaEngineClient(
-    private val settingsProvider: () -> EngineSettings,
-) {
+/** A bounded, no-redirect bridge; the caller must explicitly approve each page URL. */
+class PlasmaEngineClient(private val settingsProvider: () -> EngineSettings) {
     fun health(): EngineResult {
         val settings = settingsProvider()
-        val http = get(settings, EngineEndpoints.HEALTH)
+        val http = request(settings, EngineEndpoints.HEALTH, EngineAction.Health, null)
         if (http.ok) return http.copy(title = "HTTP API")
-        val cdp = get(settings, EngineEndpoints.CDP_VERSION)
-        if (cdp.ok) return cdp.copy(title = "CDP")
-        return EngineResult(
-            ok = false,
-            title = "Unreachable",
-            body = http.body.ifBlank { cdp.body }.ifBlank { "Could not reach ${settings.baseUrl()}" },
-        )
+        // Do not follow redirects, and do not hide a permission or transport failure.
+        if (http.title != "HTTP 404") return http
+        val cdp = request(settings, EngineEndpoints.CDP_VERSION, EngineAction.Health, null)
+        return if (cdp.ok) cdp.copy(title = "CDP") else cdp
     }
 
-    fun markdown(url: String, html: String?): EngineResult =
-        post(EngineAction.Markdown, pagePayload(url, html))
-
-    fun html(url: String, html: String?): EngineResult =
-        post(EngineAction.Html, pagePayload(url, html))
-
-    fun extract(url: String, html: String?, spec: String): EngineResult {
-        val payload = pagePayload(url, html).put("spec", spec)
-        return post(EngineAction.Extract, payload)
-    }
-
-    fun screenshot(url: String, html: String?): EngineResult {
-        val payload = pagePayload(url, html)
-            .put("full_page", true)
-            .put("json", true)
-        return post(EngineAction.Screenshot, payload)
-    }
-
-    private fun pagePayload(url: String, html: String?): JSONObject {
-        val payload = JSONObject()
-        if (!html.isNullOrBlank() && (url.startsWith("plasma://") || url.startsWith("data:") || url == "about:blank")) {
-            payload.put("html", html)
-        } else if (url.startsWith("http://") || url.startsWith("https://")) {
-            payload.put("url", url)
-            if (!html.isNullOrBlank()) payload.put("html", html)
-        } else if (!html.isNullOrBlank()) {
-            payload.put("html", html)
-        } else {
-            payload.put("url", url)
-        }
-        return payload
-    }
-
-    private fun post(action: EngineAction, payload: JSONObject): EngineResult {
-        val settings = settingsProvider()
-        val endpoint = settings.baseUrl() + EngineEndpoints.pathFor(action)
+    fun run(action: EngineAction, url: String, spec: String): EngineResult {
         return try {
-            val connection = open(endpoint, settings, "POST")
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { stream ->
-                stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
+            if (action == EngineAction.Health) return health()
+            val payload = JSONObject().put("url", EngineSecurity.publicSource(url))
+            if (action == EngineAction.Extract) {
+                require(spec.length <= EngineSecurity.MAX_SPEC_CHARS) { "Extract spec is too long." }
+                payload.put("spec", spec)
             }
-            read(connection, action)
-        } catch (error: Exception) {
-            EngineResult(false, action.name, error.message ?: "Engine request failed")
+            if (action == EngineAction.Screenshot) payload.put("full_page", true).put("json", true)
+            request(settingsProvider(), EngineEndpoints.pathFor(action), action, payload)
+        } catch (error: IllegalArgumentException) {
+            EngineResult(false, "Rejected", error.message ?: "Invalid engine request.")
         }
     }
 
-    private fun get(settings: EngineSettings, path: String): EngineResult {
+    private fun request(settings: EngineSettings, path: String, action: EngineAction, payload: JSONObject?): EngineResult {
+        var connection: HttpURLConnection? = null
         return try {
-            val connection = open(settings.baseUrl() + path, settings, "GET")
-            read(connection, EngineAction.Health)
-        } catch (error: Exception) {
-            EngineResult(false, "Health", error.message ?: "Health check failed")
-        }
-    }
-
-    private fun open(endpoint: String, settings: EngineSettings, method: String): HttpURLConnection {
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 8_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-        }
-        if (settings.token.isNotBlank()) {
-            connection.setRequestProperty("Authorization", "Bearer ${settings.token}")
-        }
-        return connection
-    }
-
-    private fun read(connection: HttpURLConnection, action: EngineAction): EngineResult {
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val contentType = connection.contentType.orEmpty()
-        val bytes = stream?.readBytes() ?: ByteArray(0)
-        connection.disconnect()
-        if (code !in 200..299) {
-            val text = bytes.toString(StandardCharsets.UTF_8)
-            return EngineResult(false, "HTTP $code", text.ifBlank { "Engine returned HTTP $code" })
-        }
-        if (contentType.contains("image/") || action == EngineAction.Screenshot && looksLikePng(bytes)) {
-            return EngineResult(
-                ok = true,
-                title = "Screenshot",
-                body = "Captured ${bytes.size} bytes",
-                imageBytes = bytes,
-                contentType = contentType.ifBlank { "image/png" },
-            )
-        }
-        val text = bytes.toString(StandardCharsets.UTF_8)
-        val image = decodeJsonImage(text)
-        return if (image != null) {
-            EngineResult(true, "Screenshot", "Captured ${image.size} bytes", image, "image/png")
-        } else {
-            EngineResult(true, action.name, pretty(text), contentType = contentType.ifBlank { "text/plain" })
-        }
-    }
-
-    private fun decodeJsonImage(text: String): ByteArray? {
-        return try {
-            val obj = JSONObject(text)
-            val base64 = when {
-                obj.has("base64") -> obj.optString("base64")
-                obj.optJSONObject("screenshot")?.has("base64") == true ->
-                    obj.getJSONObject("screenshot").optString("base64")
-                obj.has("data") && obj.optString("data").length > 64 -> obj.optString("data")
-                else -> ""
+            val endpoint = settings.baseUrl() + path
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = if (payload == null) "GET" else "POST"
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                instanceFollowRedirects = false
+                useCaches = false
+                setRequestProperty("Accept-Encoding", "identity")
+                if (settings.token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${settings.token}")
             }
-            if (base64.isBlank()) null else Base64.getDecoder().decode(base64)
+            connection = conn
+            if (payload != null) {
+                val requestBytes = payload.toString().toByteArray(StandardCharsets.UTF_8)
+                require(requestBytes.size <= 128 * 1024) { "Engine request exceeds the size limit." }
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setFixedLengthStreamingMode(requestBytes.size)
+                conn.outputStream.use { it.write(requestBytes) }
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                return EngineResult(false, "HTTP $code", if (code in 300..399) "Engine redirects are blocked." else "Engine returned HTTP $code.")
+            }
+            val contentType = conn.contentType.orEmpty().substringBefore(';').lowercase()
+            val limit = if (action == EngineAction.Screenshot) EngineSecurity.MAX_RESPONSE_BYTES else EngineSecurity.MAX_TEXT_BYTES
+            check(conn.contentLengthLong <= limit) { "Engine response exceeds the size limit." }
+            val bytes = EngineSecurity.readBounded(conn.inputStream, limit, deadline)
+            if (action == EngineAction.Screenshot) {
+                val image = if (looksLikePng(bytes)) bytes else decodeJsonImage(bytes.toString(StandardCharsets.UTF_8))
+                if (image == null || !looksLikePng(image)) return EngineResult(false, "Screenshot", "Engine did not return a PNG screenshot.")
+                return EngineResult(true, "Screenshot", "Captured ${image.size} bytes", image, "image/png")
+            }
+            EngineResult(true, action.name, bytes.toString(StandardCharsets.UTF_8), contentType = contentType.ifBlank { "text/plain" })
+        } catch (error: IllegalArgumentException) {
+            EngineResult(false, "Rejected", error.message ?: "Invalid engine settings.")
+        } catch (error: IllegalStateException) {
+            EngineResult(false, "Engine limit", error.message ?: "Engine resource limit reached.")
         } catch (_: Exception) {
-            null
+            EngineResult(false, "Engine unavailable", "Connection failed or timed out. Check the configured HTTPS endpoint and certificate.")
+        } finally {
+            connection?.disconnect()
         }
     }
 
-    private fun pretty(text: String): String {
-        val trimmed = text.trim()
-        return try {
-            when {
-                trimmed.startsWith("{") -> JSONObject(trimmed).toString(2)
-                else -> text
-            }
-        } catch (_: Exception) {
-            text
+    private fun decodeJsonImage(text: String): ByteArray? = try {
+        val obj = JSONObject(text)
+        val encoded = when {
+            obj.has("base64") -> obj.optString("base64")
+            obj.optJSONObject("screenshot")?.has("base64") == true -> obj.getJSONObject("screenshot").optString("base64")
+            obj.has("data") -> obj.optString("data")
+            else -> ""
         }
-    }
+        if (encoded.isBlank()) null else Base64.getDecoder().decode(encoded)
+    } catch (_: Exception) { null }
 
     private fun looksLikePng(bytes: ByteArray): Boolean =
-        bytes.size > 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()
-
-    @Suppress("unused")
-    private fun readText(connection: HttpURLConnection): String {
-        val stream = connection.inputStream ?: return ""
-        return BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { it.readText() }
-    }
+        bytes.size >= 8 && bytes.sliceArray(0..7).contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))
 }
