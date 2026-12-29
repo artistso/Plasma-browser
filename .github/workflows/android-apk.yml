@@ -135,6 +135,18 @@ jobs:
         working-directory: android
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      - name: Verify actual local model import tests ran
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          report = Path("android/app/build/test-results/testDebugUnitTest/TEST-com.plasmabrowser.app.ai.PinnedModelStoreTest.xml")
+          suite = ET.parse(report).getroot()
+          assert int(suite.attrib["tests"]) >= 13, suite.attrib
+          assert all(int(suite.attrib.get(k, "0")) == 0 for k in ("failures", "errors", "skipped")), suite.attrib
+          print("PinnedModelStoreTest:", suite.attrib["tests"], "tests passed; synthetic fixtures only")
+          PY
+
       - name: Assemble matched app and instrumentation APKs
         working-directory: android
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
