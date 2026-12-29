@@ -1,9 +1,8 @@
-name: Plasma IV integrated APK
+name: Plasma IV 0.6.8 isolated preview APK
 
 on:
   push:
-    branches: [main, "cursor/**"]
-  pull_request:
+    branches: ["cursor/dot-plasma-iv-preview068-20261228"]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +23,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -133,7 +132,7 @@ jobs:
 
       - name: Unit tests
         working-directory: android
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: ./gradlew -PplasmaPreviewTests=true testPreviewUnitTest --stacktrace
 
       - name: Verify actual local model import tests ran
         run: |
@@ -145,21 +144,25 @@ jobs:
           assert int(suite.attrib["tests"]) >= 14, suite.attrib
           assert all(int(suite.attrib.get(k, "0")) == 0 for k in ("failures", "errors", "skipped")), suite.attrib
           print("PinnedModelStoreTest:", suite.attrib["tests"], "tests passed; synthetic fixtures only")
+          variant = ET.parse(Path("android/app/build/test-results/testPreviewUnitTest/TEST-com.plasmabrowser.app.PreviewVariantContractTest.xml")).getroot()
+          assert int(variant.attrib["tests"]) == 1, variant.attrib
+          assert all(int(variant.attrib.get(k, "0")) == 0 for k in ("failures", "errors", "skipped")), variant.attrib
+          print("PreviewVariantContractTest: isolated variant identity passed")
           PY
 
       - name: Assemble matched app and instrumentation APKs
         working-directory: android
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
+        run: ./gradlew -PplasmaPreviewTests=true assemblePreview assemblePreviewAndroidTest --stacktrace
 
       - name: Verify APK
         working-directory: android
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=app/build/outputs/apk/preview/app-preview.apk
           test -s "$APK"
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          apk = "app/build/outputs/apk/preview/app-preview.apk"
           with zipfile.ZipFile(apk) as z:
               assert z.testzip() is None
               names = z.namelist()
@@ -170,10 +173,43 @@ jobs:
           print("APK structure ok")
           PY
 
+      - name: Verify separate application ID, launcher label, shortcut and instrument target
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APP=app/build/outputs/apk/preview/app-preview.apk
+          TEST=app/build/outputs/apk/androidTest/preview/app-preview-androidTest.apk
+          "$AAPT" dump badging "$APP" > "$RUNNER_TEMP/preview-badging.txt"
+          "$AAPT" dump badging "$TEST" > "$RUNNER_TEMP/preview-test-badging.txt"
+          "$AAPT" dump xmltree "$APP" AndroidManifest.xml > "$RUNNER_TEMP/preview-manifest.txt"
+          "$AAPT" dump xmltree "$TEST" AndroidManifest.xml > "$RUNNER_TEMP/preview-test-manifest.txt"
+          "$AAPT" dump xmltree "$APP" res/xml/shortcuts.xml > "$RUNNER_TEMP/preview-shortcuts.txt"
+          grep -F "package: name='com.plasmabrowser.app.preview068'" "$RUNNER_TEMP/preview-badging.txt"
+          grep -F "application-label:'Plasma IV Preview 0.6.8'" "$RUNNER_TEMP/preview-badging.txt"
+          grep -F "launchable-activity: name='com.plasmabrowser.app.MainActivity'" "$RUNNER_TEMP/preview-badging.txt"
+          grep -F "package: name='com.plasmabrowser.app.preview068.test'" "$RUNNER_TEMP/preview-test-badging.txt"
+          grep 'android:targetPackage' "$RUNNER_TEMP/preview-test-manifest.txt" | grep -F '"com.plasmabrowser.app.preview068"'
+          grep 'android:targetPackage' "$RUNNER_TEMP/preview-shortcuts.txt" | grep -F '"com.plasmabrowser.app.preview068"'
+          grep 'android:allowBackup' "$RUNNER_TEMP/preview-manifest.txt" | grep -E '0x0($| )'
+          if grep -qE 'android:sharedUserId|android.intent.category.BROWSABLE' "$RUNNER_TEMP/preview-manifest.txt"; then
+            echo "Preview must not share UID or register as a default browser"
+            exit 1
+          fi
+          python3 - "$TEST" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              dex = [z.read(n) for n in z.namelist() if n.endswith(".dex")]
+              for name in ("PreviewIsolationTest", "PlasmaAiForgeUiTest", "BundledBloodProofTest"):
+                  assert any(("Lcom/plasmabrowser/app/" + name + ";").encode() in d for d in dex), name
+          print("Preview isolation, Forge AI, and Blood installed tests are compiled")
+          PY
+
       - name: Verify bundled DNA bytes and notices in APK
         run: |
-          python3 tools/plasma_iv/stage_plasma_iv.py verify-apk android/app/build/outputs/apk/debug/app-debug.apk .iv-dna/out/android-arm64
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree android/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep 'extractNativeLibs'
+          python3 tools/plasma_iv/stage_plasma_iv.py verify-apk android/app/build/outputs/apk/preview/app-preview.apk .iv-dna/out/android-arm64
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree android/app/build/outputs/apk/preview/app-preview.apk AndroidManifest.xml | grep 'extractNativeLibs'
 
       - name: Verify exact native inference bytes and notices packaged; no model bundled
         shell: bash
@@ -182,7 +218,7 @@ jobs:
           import hashlib, pathlib, zipfile
           root = pathlib.Path("android/app/build/generated/plasmaAi")
           library = "lib/arm64-v8a/libplasma_ai_proof.so"
-          with zipfile.ZipFile("android/app/build/outputs/apk/debug/app-debug.apk") as z:
+          with zipfile.ZipFile("android/app/build/outputs/apk/preview/app-preview.apk") as z:
               assert z.read(library) == (root / "jniLibs/arm64-v8a/libplasma_ai_proof.so").read_bytes()
               assert z.read("assets/plasma-ai/notices/llama.cpp-LICENSE.txt") == pathlib.Path(".iv-llama/LICENSE").read_bytes()
               assert not any(n.endswith(".gguf") for n in z.namelist())
@@ -193,8 +229,8 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          APP=app/build/outputs/apk/debug/app-debug.apk
-          TEST=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          APP=app/build/outputs/apk/preview/app-preview.apk
+          TEST=app/build/outputs/apk/androidTest/preview/app-preview-androidTest.apk
           test -s "$APP"
           test -s "$TEST"
           python3 - "$TEST" <<'PY'
@@ -211,21 +247,22 @@ jobs:
           grep 'certificate SHA-256 digest' "$RUNNER_TEMP/plasma-test-signature.txt" > "$RUNNER_TEMP/plasma-test-cert.txt"
           cmp "$RUNNER_TEMP/plasma-app-cert.txt" "$RUNNER_TEMP/plasma-test-cert.txt"
           sha256sum "$APP" "$TEST" > device-proof-sha256.txt
-          printf 'commit=%s\nrun_id=%s\nexecution=NOT_RUN\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > device-proof-build.txt
+          printf 'commit=%s\nrun_id=%s\napplication_id=com.plasmabrowser.app.preview068\nlabel=Plasma IV Preview 0.6.8\nexecution=NOT_RUN\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > device-proof-build.txt
+          cat "$RUNNER_TEMP/plasma-app-cert.txt" >> device-proof-build.txt
           cat device-proof-sha256.txt device-proof-build.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: plasma-iv-device-proof-pair
+          name: plasma-iv-preview-068-device-proof-pair
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            android/app/build/outputs/apk/preview/app-preview.apk
+            android/app/build/outputs/apk/androidTest/preview/app-preview-androidTest.apk
             android/device-proof-sha256.txt
             android/device-proof-build.txt
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: plasma-iv-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: plasma-iv-preview-068
+          path: android/app/build/outputs/apk/preview/app-preview.apk
           if-no-files-found: error

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="new_tab"
+        android:shortcutShortLabel="@string/new_tab">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.plasmabrowser.app.MainActivity"
+            android:targetPackage="com.plasmabrowser.app.preview068" />
+    </shortcut>
+</shortcuts>

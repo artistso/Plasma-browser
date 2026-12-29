@@ -35,7 +35,17 @@ android {
             applicationIdSuffix = ""
             isDebuggable = true
         }
+        // Disposable side-by-side QA package. Never an upgrade of the normal app.
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview068"
+            versionNameSuffix = "-preview"
+            matchingFallbacks += listOf("debug")
+        }
     }
+
+    // Keep normal debug instrumentation behavior unless preview QA is explicitly requested.
+    testBuildType = if (providers.gradleProperty("plasmaPreviewTests").orNull == "true") "preview" else "debug"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -110,6 +120,8 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    add("previewImplementation", "androidx.compose.ui:ui-tooling")
+    add("previewImplementation", "androidx.compose.ui:ui-test-manifest")
 
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
