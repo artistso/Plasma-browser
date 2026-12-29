@@ -139,7 +139,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          report = Path("android/app/build/test-results/testDebugUnitTest/TEST-com.plasmabrowser.app.ai.PinnedModelStoreTest.xml")
+          report = Path("android/app/build/test-results/testPreviewUnitTest/TEST-com.plasmabrowser.app.ai.PinnedModelStoreTest.xml")
           suite = ET.parse(report).getroot()
           assert int(suite.attrib["tests"]) >= 14, suite.attrib
           assert all(int(suite.attrib.get(k, "0")) == 0 for k in ("failures", "errors", "skipped")), suite.attrib
