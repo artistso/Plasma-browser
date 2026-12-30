@@ -1,7 +1,9 @@
 package com.plasmabrowser.app.canvas
 
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 data class WorldVec2(
     val x: Double = 0.0,
@@ -12,28 +14,65 @@ data class CameraState(
     val x: Double = 0.0,
     val y: Double = 0.0,
     val scale: Float = 1f,
+    val rotationDeg: Float = 0f,
+    val pivotX: Float = 0f,
+    val pivotY: Float = 0f,
 ) {
     fun clamped(minScale: Float = MIN_SCALE, maxScale: Float = MAX_SCALE): CameraState =
-        copy(scale = scale.coerceIn(minScale, maxScale))
+        copy(
+            scale = scale.coerceIn(minScale, maxScale),
+            rotationDeg = CanvasMath.normalizeDegrees(rotationDeg),
+        )
 
-    fun worldToScreenX(worldX: Double): Float = ((worldX - x) * scale).toFloat()
-    fun worldToScreenY(worldY: Double): Float = ((worldY - y) * scale).toFloat()
-    fun screenToWorldX(screenX: Float): Double = screenX / scale + x
-    fun screenToWorldY(screenY: Float): Double = screenY / scale + y
+    fun withPivot(viewportWidth: Float, viewportHeight: Float): CameraState =
+        copy(pivotX = viewportWidth / 2f, pivotY = viewportHeight / 2f)
 
-    fun panBy(screenDx: Float, screenDy: Float): CameraState =
-        copy(x = x - screenDx / scale, y = y - screenDy / scale)
+    fun worldToScreenX(worldX: Double, worldY: Double = 0.0): Float = worldToScreen(worldX, worldY).x.toFloat()
+    fun worldToScreenY(worldY: Double, worldX: Double = 0.0): Float = worldToScreen(worldX, worldY).y.toFloat()
+
+    fun worldToScreen(worldX: Double, worldY: Double): WorldVec2 {
+        val rawX = ((worldX - x) * scale).toFloat()
+        val rawY = ((worldY - y) * scale).toFloat()
+        if (rotationDeg == 0f) return WorldVec2(rawX.toDouble(), rawY.toDouble())
+        val rotated = CanvasMath.rotatePoint(rawX, rawY, pivotX, pivotY, rotationDeg)
+        return WorldVec2(rotated.first.toDouble(), rotated.second.toDouble())
+    }
+
+    fun screenToWorldX(screenX: Float, screenY: Float = 0f): Double = screenToWorld(screenX, screenY).x
+    fun screenToWorldY(screenY: Float, screenX: Float = 0f): Double = screenToWorld(screenX, screenY).y
+
+    fun screenToWorld(screenX: Float, screenY: Float): WorldVec2 {
+        val local = if (rotationDeg == 0f) {
+            screenX to screenY
+        } else {
+            CanvasMath.rotatePoint(screenX, screenY, pivotX, pivotY, -rotationDeg)
+        }
+        return WorldVec2(local.first / scale + x, local.second / scale + y)
+    }
+
+    fun panBy(screenDx: Float, screenDy: Float): CameraState {
+        val local = if (rotationDeg == 0f) {
+            screenDx to screenDy
+        } else {
+            CanvasMath.rotateDelta(screenDx, screenDy, -rotationDeg)
+        }
+        return copy(x = x - local.first / scale, y = y - local.second / scale)
+    }
 
     fun zoomAround(screenX: Float, screenY: Float, newScale: Float): CameraState {
         val clamped = newScale.coerceIn(MIN_SCALE, MAX_SCALE)
-        val worldX = screenToWorldX(screenX)
-        val worldY = screenToWorldY(screenY)
-        return CameraState(
-            x = worldX - screenX / clamped,
-            y = worldY - screenY / clamped,
-            scale = clamped,
-        )
+        val world = screenToWorld(screenX, screenY)
+        val next = copy(scale = clamped)
+        val after = next.worldToScreen(world.x, world.y)
+        val dx = screenX - after.x.toFloat()
+        val dy = screenY - after.y.toFloat()
+        return next.panBy(dx, dy)
     }
+
+    fun rotateBy(deltaDeg: Float): CameraState =
+        copy(rotationDeg = CanvasMath.normalizeDegrees(rotationDeg + deltaDeg))
+
+    fun resetRotation(): CameraState = copy(rotationDeg = 0f)
 
     companion object {
         const val MIN_SCALE = 0.12f
@@ -61,6 +100,18 @@ data class TabFrame(
         height = (height + dh).coerceIn(MIN_HEIGHT, MAX_HEIGHT),
     )
 
+    fun scaledFromSouth(dw: Double, dh: Double, circular: Boolean): TabFrame {
+        val delta = if (kotlin.math.abs(dw) + kotlin.math.abs(dh) == 0.0) 0.0 else (dw + dh) / 2.0
+        val nextW = (width + delta).coerceIn(MIN_WIDTH, MAX_WIDTH)
+        val nextH = if (circular) nextW else (height + delta).coerceIn(MIN_HEIGHT, MAX_HEIGHT)
+        return copy(
+            x = centerX - nextW / 2.0,
+            y = centerY - nextH / 2.0,
+            width = nextW,
+            height = nextH,
+        )
+    }
+
     fun containsWorld(worldX: Double, worldY: Double): Boolean =
         worldX >= x && worldX <= right && worldY >= y && worldY <= bottom
 
@@ -68,10 +119,16 @@ data class TabFrame(
         containsWorld(worldX, worldY) && worldY <= y + TITLE_BAR
 
     fun intersectsViewport(camera: CameraState, viewportWidth: Float, viewportHeight: Float, pad: Float = 80f): Boolean {
-        val left = camera.worldToScreenX(x)
-        val top = camera.worldToScreenY(y)
-        val right = camera.worldToScreenX(right)
-        val bottom = camera.worldToScreenY(bottom)
+        val corners = listOf(
+            camera.worldToScreen(x, y),
+            camera.worldToScreen(right, y),
+            camera.worldToScreen(x, bottom),
+            camera.worldToScreen(right, bottom),
+        )
+        val left = corners.minOf { it.x }.toFloat()
+        val top = corners.minOf { it.y }.toFloat()
+        val right = corners.maxOf { it.x }.toFloat()
+        val bottom = corners.maxOf { it.y }.toFloat()
         return right >= -pad && left <= viewportWidth + pad && bottom >= -pad && top <= viewportHeight + pad
     }
 
@@ -113,15 +170,37 @@ object CanvasMath {
     }
 
     fun hitFrame(frames: List<TabFrame>, camera: CameraState, screenX: Float, screenY: Float): TabFrame? {
-        val worldX = camera.screenToWorldX(screenX)
-        val worldY = camera.screenToWorldY(screenY)
-        return frames.lastOrNull { it.containsWorld(worldX, worldY) }
+        val world = camera.screenToWorld(screenX, screenY)
+        return frames.lastOrNull { it.containsWorld(world.x, world.y) }
     }
 
     fun hitTitle(frames: List<TabFrame>, camera: CameraState, screenX: Float, screenY: Float): TabFrame? {
-        val worldX = camera.screenToWorldX(screenX)
-        val worldY = camera.screenToWorldY(screenY)
-        return frames.lastOrNull { it.titleContainsWorld(worldX, worldY) }
+        val world = camera.screenToWorld(screenX, screenY)
+        return frames.lastOrNull { it.titleContainsWorld(world.x, world.y) }
+    }
+
+    fun normalizeDegrees(degrees: Float): Float {
+        if (!degrees.isFinite()) return 0f
+        var value = degrees % 360f
+        if (value > 180f) value -= 360f
+        if (value <= -180f) value += 360f
+        return value
+    }
+
+    fun rotatePoint(x: Float, y: Float, pivotX: Float, pivotY: Float, degrees: Float): Pair<Float, Float> {
+        val rad = Math.toRadians(degrees.toDouble())
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        val dx = x - pivotX
+        val dy = y - pivotY
+        return (pivotX + dx * cosA - dy * sinA) to (pivotY + dx * sinA + dy * cosA)
+    }
+
+    fun rotateDelta(dx: Float, dy: Float, degrees: Float): Pair<Float, Float> {
+        val rad = Math.toRadians(degrees.toDouble())
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        return (dx * cosA - dy * sinA) to (dx * sinA + dy * cosA)
     }
 
     fun fitAll(frames: List<TabFrame>, viewportWidth: Float, viewportHeight: Float, padding: Float = 96f): CameraState {
@@ -146,6 +225,8 @@ object CanvasMath {
             x = contentCenterX - viewCenterX / scale,
             y = contentCenterY - viewCenterY / scale,
             scale = scale,
+            pivotX = viewCenterX,
+            pivotY = viewCenterY,
         )
     }
 
@@ -160,6 +241,8 @@ object CanvasMath {
             x = frame.centerX - viewCenterX / scale,
             y = frame.centerY - viewCenterY / scale,
             scale = scale,
+            pivotX = viewCenterX,
+            pivotY = viewCenterY,
         )
     }
 
@@ -168,6 +251,8 @@ object CanvasMath {
             x = worldX - viewportWidth / 2f / scale,
             y = worldY - viewportHeight / 2f / scale,
             scale = scale,
+            pivotX = viewportWidth / 2f,
+            pivotY = viewportHeight / 2f,
         ).clamped()
     }
 }

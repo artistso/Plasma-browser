@@ -2,10 +2,12 @@ package com.plasmabrowser.app.data
 
 import android.content.Context
 import com.plasmabrowser.app.browser.Bookmark
+import com.plasmabrowser.app.browser.CanvasLayerState
 import com.plasmabrowser.app.browser.CustomPuck
 import com.plasmabrowser.app.browser.DownloadItem
 import com.plasmabrowser.app.browser.HistoryEntry
 import com.plasmabrowser.app.browser.WorkspaceSnapshot
+import com.plasmabrowser.app.hud.HudOrbState
 import com.plasmabrowser.app.engine.EngineSettings
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -133,6 +135,62 @@ class JsonStore(context: Context) {
         prefs.edit().putBoolean(KEY_NERD_TYPE, enabled).apply()
     }
 
+    fun loadHud(): List<HudOrbState> {
+        val raw = prefs.getString(KEY_HUD, null) ?: return emptyList()
+        return try {
+            json.decodeFromString(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveHud(orbs: List<HudOrbState>) {
+        prefs.edit().putString(KEY_HUD, json.encodeToString(orbs)).apply()
+    }
+
+    fun loadLayers(): List<CanvasLayerState> {
+        val raw = prefs.getString(KEY_LAYERS, null) ?: return emptyList()
+        return try {
+            json.decodeFromString(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveLayers(layers: List<CanvasLayerState>) {
+        prefs.edit().putString(KEY_LAYERS, json.encodeToString(layers)).apply()
+    }
+
+    fun loadCircularRestyle(): Boolean = prefs.getBoolean(KEY_RESTYLE, false)
+
+    fun saveCircularRestyle(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RESTYLE, enabled).apply()
+    }
+
+    fun loadCanvasRotation(): Float = prefs.getFloat(KEY_ROTATION, 0f)
+
+    fun saveCanvasRotation(degrees: Float) {
+        prefs.edit().putFloat(KEY_ROTATION, degrees).apply()
+    }
+
+    fun loadDefaultCircular(): Boolean = prefs.getBoolean(KEY_DEFAULT_CIRCULAR, true)
+
+    fun saveDefaultCircular(circular: Boolean) {
+        prefs.edit().putBoolean(KEY_DEFAULT_CIRCULAR, circular).apply()
+    }
+
+    fun loadDockExpanded(): Boolean = prefs.getBoolean(KEY_DOCK, false)
+
+    fun saveDockExpanded(expanded: Boolean) {
+        prefs.edit().putBoolean(KEY_DOCK, expanded).apply()
+    }
+
+    fun loadOnionSkin(): Boolean = prefs.getBoolean(KEY_ONION, true)
+
+    fun saveOnionSkin(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ONION, enabled).apply()
+    }
+
     fun loadBrushColor(): Long = prefs.getLong(KEY_BRUSH, 0xFF00A3E0)
 
     fun saveBrushColor(colorHex: Long) {
@@ -169,5 +227,12 @@ class JsonStore(context: Context) {
         private const val KEY_THEME = "theme_id"
         private const val KEY_NERD_TYPE = "nerd_type"
         private const val KEY_BRUSH = "brush_color"
+        private const val KEY_HUD = "hud_orbs"
+        private const val KEY_LAYERS = "canvas_layers"
+        private const val KEY_RESTYLE = "circular_restyle"
+        private const val KEY_ONION = "onion_skin"
+        private const val KEY_ROTATION = "canvas_rotation"
+        private const val KEY_DEFAULT_CIRCULAR = "default_circular"
+        private const val KEY_DOCK = "dock_expanded"
     }
 }

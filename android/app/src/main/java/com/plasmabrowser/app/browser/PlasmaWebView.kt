@@ -45,6 +45,7 @@ class PlasmaWebView(
     private var fontCss: String = FontFace.SANS.css
     private var textZoomPercent: Int = 100
     private var nerdType: Boolean = true
+    private var circularRestyle: Boolean = false
     private var palette: PlasmaPalette = PlasmaPalettes.CHRONO
     private val orbitronDataUri: String = fontDataUri("fonts/orbitron.ttf")
     private val shareTechDataUri: String = fontDataUri("fonts/share_tech_mono.ttf")
@@ -101,6 +102,7 @@ class PlasmaWebView(
             override fun onPageFinished(view: WebView, url: String) {
                 applyLiveFont(view)
                 view.evaluateJavascript(NerdType.overlayScript(nerdType), null)
+                view.evaluateJavascript(CircularRestyle.scriptFor(circularRestyle), null)
                 callbacks.onPageFinished(
                     tabId,
                     url,
@@ -160,14 +162,16 @@ class PlasmaWebView(
         applyLook(font, zoomPercent, palette, nerdType)
     }
 
-    fun applyLook(font: FontFace, zoomPercent: Int, theme: PlasmaPalette, nerd: Boolean) {
+    fun applyLook(font: FontFace, zoomPercent: Int, theme: PlasmaPalette, nerd: Boolean, restyle: Boolean = circularRestyle) {
         fontCss = font.css
         textZoomPercent = zoomPercent.coerceIn(50, 300)
         palette = theme
         nerdType = nerd
+        circularRestyle = restyle
         webView.settings.textZoom = textZoomPercent
         installFontScript(webView)
         applyLiveFont(webView)
+        webView.evaluateJavascript(CircularRestyle.scriptFor(circularRestyle), null)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -280,6 +284,7 @@ class PlasmaWebView(
     private fun applyLiveFont(view: WebView) {
         view.evaluateJavascript(fontInjectionScript(fontCss), null)
         view.evaluateJavascript(NerdType.overlayScript(nerdType), null)
+        view.evaluateJavascript(CircularRestyle.scriptFor(circularRestyle), null)
     }
 
     private fun fontInjectionScript(cssFamily: String): String {

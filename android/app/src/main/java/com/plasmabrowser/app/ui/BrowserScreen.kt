@@ -161,7 +161,7 @@ fun BrowserScreen(
             }).also { created ->
                 created.applyPrivate(tab.isPrivate)
                 created.applyDesktopSite(tab.desktopSite, defaultUa)
-                created.applyLook(state.fontFace, state.fontZoom, PlasmaPalettes.byId(state.themeId), state.nerdType)
+                created.applyLook(state.fontFace, state.fontZoom, PlasmaPalettes.byId(state.themeId), state.nerdType, state.circularRestyle)
                 created.load(tab.url)
             }
         }
@@ -175,7 +175,7 @@ fun BrowserScreen(
                 holder.applyPrivate(tab.isPrivate)
                 holder.applyDesktopSite(tab.desktopSite, defaultUa)
                 val look = viewModel.uiState.value
-                holder.applyLook(look.fontFace, look.fontZoom, PlasmaPalettes.byId(look.themeId), look.nerdType)
+                holder.applyLook(look.fontFace, look.fontZoom, PlasmaPalettes.byId(look.themeId), look.nerdType, look.circularRestyle)
                 holder.load(url)
             }
         }
@@ -232,9 +232,9 @@ fun BrowserScreen(
         state.tabs.forEach { holderFor(it) }
     }
 
-    LaunchedEffect(state.fontFace, state.fontZoom, state.themeId, state.nerdType, state.tabs.map { it.id }) {
+    LaunchedEffect(state.fontFace, state.fontZoom, state.themeId, state.nerdType, state.circularRestyle, state.tabs.map { it.id }) {
         val theme = PlasmaPalettes.byId(state.themeId)
-        webViews.values.forEach { it.applyLook(state.fontFace, state.fontZoom, theme, state.nerdType) }
+        webViews.values.forEach { it.applyLook(state.fontFace, state.fontZoom, theme, state.nerdType, state.circularRestyle) }
     }
 
     LaunchedEffect(state.statusMessage) {
@@ -306,8 +306,14 @@ fun BrowserScreen(
             onCycleCategory = viewModel::cycleCategory,
             onBeginConnect = viewModel::beginConnect,
             onCompleteConnect = viewModel::completeConnect,
+            onToggleTabPin = viewModel::toggleTabPin,
+            onSettleTabDrag = viewModel::settleTabDrag,
+            layers = state.layers,
+            onionSkin = state.onionSkin,
+            timelines = state.timelines,
             onPan = viewModel::panCamera,
             onZoom = viewModel::zoomCamera,
+            onRotate = viewModel::rotateCamera,
             onGestureSettled = viewModel::onGestureSettled,
             onStroke = viewModel::addStroke,
             onEraseAt = viewModel::eraseAt,
@@ -371,6 +377,31 @@ fun BrowserScreen(
             onRunCustomPuck = { viewModel.runCustomPuck(it) },
             onTeleport = viewModel::teleportTo,
             onFontNudge = viewModel::nudgeFontZoom,
+            hudOrbs = state.hudOrbs,
+            layers = state.layers,
+            layersOpen = state.layersOpen,
+            circularRestyle = state.circularRestyle,
+            onionSkin = state.onionSkin,
+            desktopSite = selected?.desktopSite == true,
+            timeline = state.timelines[state.selectedTabId],
+            onMoveHud = viewModel::moveHud,
+            onHudSettled = viewModel::persistHud,
+            onScaleHud = viewModel::scaleHud,
+            onToggleHudPin = viewModel::toggleHudPin,
+            onToggleDesktop = viewModel::toggleDesktopSite,
+            onGoHome = viewModel::goHome,
+            onFind = { viewModel.findInPage(state.addressText.ifBlank { selected?.title.orEmpty() }) },
+            onToggleRestyle = viewModel::toggleCircularRestyle,
+            onToggleOnion = viewModel::toggleOnionSkin,
+            onToggleLayersOpen = { viewModel.setLayersOpen(!state.layersOpen) },
+            onToggleLayer = viewModel::toggleLayer,
+            onReorderLayer = viewModel::reorderLayer,
+            onScrubTimeline = viewModel::scrubTimeline,
+            onStop = { webViews[state.selectedTabId]?.webView?.stopLoading() },
+            onToggleAnnotate = viewModel::toggleAnnotateCells,
+            dockExpanded = state.dockExpanded,
+            onToggleDock = viewModel::toggleDock,
+            onResetRotation = viewModel::resetCanvasRotation,
         )
         if (state.sidePanel != SidePanel.None) {
             Box(
@@ -379,8 +410,8 @@ fun BrowserScreen(
                     .padding(24.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(percent = 18))
-                    .background(palette.navy),
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(palette.navy.copy(alpha = 0.94f)),
             ) {
                 when (state.sidePanel) {
                     SidePanel.Engine -> EnginePanel(
@@ -397,6 +428,16 @@ fun BrowserScreen(
                         modules = viewModel.registry.modules(),
                         themeLabel = palette.label,
                         nerdType = state.nerdType,
+                        circularRestyle = state.circularRestyle,
+                        onionSkin = state.onionSkin,
+                        desktopSite = selected?.desktopSite == true,
+                        onToggleRestyle = viewModel::toggleCircularRestyle,
+                        onToggleOnion = viewModel::toggleOnionSkin,
+                        onToggleDesktop = viewModel::toggleDesktopSite,
+                        defaultCircular = state.defaultCircular,
+                        canvasRotation = state.camera.rotationDeg,
+                        onToggleDefaultCircular = viewModel::toggleDefaultCircular,
+                        onResetRotation = viewModel::resetCanvasRotation,
                         onClose = viewModel::closeSidePanel,
                     )
                     SidePanel.Studio -> StudioPanel(
@@ -455,25 +496,29 @@ fun BrowserScreen(
                 }
             }
         }
-    }
-
-    state.libraryPane?.let { pane ->
-        ModalBottomSheet(
-            onDismissRequest = viewModel::closeLibrary,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            LibraryDrawer(
-                pane = pane,
-                bookmarks = state.bookmarks,
-                history = state.history,
-                downloads = state.downloads,
-                onOpenUrl = { url ->
-                    viewModel.closeLibrary()
-                    viewModel.navigate(state.selectedTabId, UrlResolver.resolve(url))
-                },
-                onClearHistory = viewModel::clearHistory,
-                onClose = viewModel::closeLibrary,
-            )
+        if (state.libraryPane != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp)
+                    .widthIn(max = 420.dp)
+                    .fillMaxHeight(0.82f)
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(palette.navy.copy(alpha = 0.94f)),
+            ) {
+                LibraryDrawer(
+                    pane = state.libraryPane!!,
+                    bookmarks = state.bookmarks,
+                    history = state.history,
+                    downloads = state.downloads,
+                    onOpenUrl = { url ->
+                        viewModel.closeLibrary()
+                        viewModel.navigate(state.selectedTabId, UrlResolver.resolve(url))
+                    },
+                    onClearHistory = viewModel::clearHistory,
+                    onClose = viewModel::closeLibrary,
+                )
+            }
         }
     }
 }

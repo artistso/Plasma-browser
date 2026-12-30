@@ -67,8 +67,9 @@ fun StudioInkLayer(
                 if (stroke.points.size < 2) return@forEach
                 val path = Path()
                 stroke.points.forEachIndexed { index, point ->
-                    val x = camera.worldToScreenX(point.x) * density
-                    val y = camera.worldToScreenY(point.y) * density
+                    val screen = camera.worldToScreen(point.x, point.y)
+                    val x = screen.x.toFloat() * density
+                    val y = screen.y.toFloat() * density
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 val glow = stroke.neon
@@ -105,10 +106,8 @@ fun StudioInkLayer(
                             if (!stylus && !fingerDraw) return@awaitEachGesture
                             fun erase(offset: Offset) {
                                 val live = cameraState.value
-                                onEraseAt(
-                                    live.screenToWorldX(offset.x / density),
-                                    live.screenToWorldY(offset.y / density),
-                                )
+                                val world = live.screenToWorld(offset.x / density, offset.y / density)
+                                onEraseAt(world.x, world.y)
                             }
                             erase(down.position)
                             down.consume()
@@ -156,10 +155,11 @@ private fun sampleStroke(stroke: InkStroke, camera: CameraState, density: Float)
     return buildList {
         for (i in 0 until batch.size) {
             val input = batch[i]
+            val world = camera.screenToWorld(input.x / density, input.y / density)
             add(
                 WorldPoint(
-                    x = camera.screenToWorldX(input.x / density),
-                    y = camera.screenToWorldY(input.y / density),
+                    x = world.x,
+                    y = world.y,
                     pressure = if (input.hasPressure) input.pressure else 1f,
                 ),
             )
