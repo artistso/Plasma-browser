@@ -94,13 +94,16 @@ Plasma Browser is dedicated to two kitty cats: the sonshine, Pumpkin Patch, and 
 
 Orbitron and Share Tech Mono are bundled under the SIL Open Font License. See `android/app/src/main/assets/fonts/OFL.txt`.
 
-## Plasma draw core (`plasma-draw/`)
+## Plasma draw core
 
-New 2026-12-29: `plasma-draw/` holds the Plasma drawing application core
+Canonical repo: [artistso/Plasma-draw](https://github.com/artistso/Plasma-draw)
+(moved there 2026-12-29; `plasma-draw/` here is the original copy).
+
+New 2026-12-29: the Plasma drawing application core
 written in Blood (`.blood`, package `plasma_draw`): document → cells →
 frames → layers → strokes model, brush/puck quadrant tools, undo/redo,
 animation tick. Pure logic, 10 tests green on blood 0.0.24
 (`blood check`, `blood test`, `blood run` inside `plasma-draw/`).
 Honest label: scaffold core, not a shipped Android app — the tablet shell
 attaches later once `libblood.so` android-arm64 packaging lands.
-Upstream: Anomaly/Blood and Context.dev, MIT. See `plasma-draw/README.md`.
+Upstream: Anomaly/Blood and Context.dev, MIT. See the Plasma-draw repo README.
