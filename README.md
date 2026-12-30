@@ -93,3 +93,14 @@ The `engine/` tree is derived from Blood Browser by Context.dev and Blood Browse
 Plasma Browser is dedicated to two kitty cats: the sonshine, Pumpkin Patch, and the universe, Fiona's Apples. It also credits Kit Langton and Anomaly for the Blood language, Yahia Bakour and Context.dev for Blood Browser, the bugs called Earth, Arena AI, Grok Bot, and GitHub. Studio socials: [github.com/artistso](https://github.com/artistso), [soquarky.com](https://www.soquarky.com), and [x.com/soquarky](https://x.com/soquarky).
 
 Orbitron and Share Tech Mono are bundled under the SIL Open Font License. See `android/app/src/main/assets/fonts/OFL.txt`.
+
+## Plasma draw core (`plasma-draw/`)
+
+New 2026-12-29: `plasma-draw/` holds the Plasma drawing application core
+written in Blood (`.blood`, package `plasma_draw`): document → cells →
+frames → layers → strokes model, brush/puck quadrant tools, undo/redo,
+animation tick. Pure logic, 10 tests green on blood 0.0.24
+(`blood check`, `blood test`, `blood run` inside `plasma-draw/`).
+Honest label: scaffold core, not a shipped Android app — the tablet shell
+attaches later once `libblood.so` android-arm64 packaging lands.
+Upstream: Anomaly/Blood and Context.dev, MIT. See `plasma-draw/README.md`.
